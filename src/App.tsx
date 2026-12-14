@@ -435,6 +435,7 @@ export default function App() {
     };
   }, []);
   const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
+  const [loginModalKey, setLoginModalKey] = useState<number>(0);
   const [patientsList, setPatientsList] = useState<PatientMonitoringItem[]>(() => getAllPatients());
 
   // State Manajemen Mode Offline & Antrean Sinkronisasi
@@ -579,6 +580,7 @@ export default function App() {
 
   const handleLogout = () => {
     logoutPetugas();
+    setLoginModalKey((k) => k + 1);
     setCurrentUser(null);
     setShowLoginModal(false);
     setSessionExpiredNotice("");
@@ -1658,6 +1660,7 @@ export default function App() {
           {!currentUser ? (
             <div className="max-w-md mx-auto my-8">
               <UserLoginView
+                key={loginModalKey}
                 onLoginSuccess={handleLoginSuccess}
                 sessionExpiredNotice={sessionExpiredNotice}
               />
@@ -2084,9 +2087,13 @@ export default function App() {
 
       {/* Login Petugas Modal */}
       <LoginModal
+        key={loginModalKey}
         isOpen={showLoginModal}
         onClose={() => setShowLoginModal(false)}
-        onLoginSuccess={handleLoginSuccess}
+        onLoginSuccess={(user) => {
+          setLoginModalKey((k) => k + 1);
+          handleLoginSuccess(user);
+        }}
         currentActiveUser={currentUser}
       />
 

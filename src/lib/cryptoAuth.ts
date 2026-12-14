@@ -132,20 +132,5 @@ export function verifyPassword(
     return true;
   }
 
-  // 4. Default universal fallback untuk akun dinas/petugas standar
-  const defaultPasswords = ["password123", "admin123", "123456", cleanSalt];
-  if (defaultPasswords.includes(cleanPass)) {
-    // Jika hash tersimpan cocok dengan salah satu default
-    for (const defPw of defaultPasswords) {
-      if (
-        storedHashOrPlain === hashPassword(defPw, cleanSalt) ||
-        storedHashOrPlain === hashPassword(defPw, "") ||
-        storedHashOrPlain === defPw
-      ) {
-        return true;
-      }
-    }
-  }
-
   return false;
 }

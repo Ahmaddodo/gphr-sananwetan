@@ -37,6 +37,13 @@ export const UserLoginView: React.FC<UserLoginViewProps> = ({
   const [isSyncingWithCloud, setIsSyncingWithCloud] = useState<boolean>(false);
   const [, setOfficerProfiles] = useState<UserAccessProfile[]>(() => getOfficerProfiles());
 
+  useEffect(() => {
+    setUsernameInput("");
+    setPasswordInput("");
+    setShowPassword(false);
+    setErrorMessage("");
+  }, []);
+
   // Otomatis sinkronisasi akun & data dari Google Sheets saat aplikasi pertama dibuka di perangkat
   useEffect(() => {
     let isMounted = true;
@@ -96,12 +103,16 @@ export const UserLoginView: React.FC<UserLoginViewProps> = ({
     if (result.success && result.user) {
       // Pastikan pasien terbaru juga ditarik agar data di dashboard selaras
       syncPatientsFromGoogleSheets().catch(() => {});
+      setUsernameInput("");
+      setPasswordInput("");
+      setShowPassword(false);
+      setErrorMessage("");
       setIsSubmitting(false);
       onLoginSuccess(result.user);
     } else {
       setIsSubmitting(false);
       setErrorMessage(
-        result.message || "Username atau Password yang Anda masukkan tidak cocok."
+        result.message || "Username atau password yang Anda ketikkan salah."
       );
     }
   };
@@ -226,7 +237,7 @@ export const UserLoginView: React.FC<UserLoginViewProps> = ({
                   </div>
                   <input
                     id="input-username"
-                    name="username"
+                    name="ghpr_view_user"
                     type="text"
                     required
                     autoFocus
@@ -260,7 +271,7 @@ export const UserLoginView: React.FC<UserLoginViewProps> = ({
                   </div>
                   <input
                     id="input-password"
-                    name="password"
+                    name="ghpr_view_pass"
                     type={showPassword ? "text" : "password"}
                     required
                     autoComplete="new-password"

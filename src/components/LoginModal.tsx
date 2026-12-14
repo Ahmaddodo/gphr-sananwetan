@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Lock,
   User,
@@ -33,7 +33,25 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
+  const resetLoginFields = () => {
+    setUsernameInput("");
+    setPasswordInput("");
+    setShowPassword(false);
+    setErrorMessage("");
+    setIsSubmitting(false);
+  };
+
+  // Bersihkan kotak login setiap kali modal dibuka/ditutup atau saat user logout
+  useEffect(() => {
+    resetLoginFields();
+  }, [isOpen, currentActiveUser]);
+
   if (!isOpen) return null;
+
+  const handleCloseModal = () => {
+    resetLoginFields();
+    onClose();
+  };
 
   const handleExecuteLogin = () => {
     setErrorMessage("");
@@ -55,11 +73,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       const result = authenticatePetugas(cleanUser, cleanPass);
 
       if (result.success && result.user) {
+        resetLoginFields();
         onLoginSuccess(result.user);
-        setIsSubmitting(false);
         onClose();
       } else {
-        setErrorMessage(result.message || "Gagal masuk. Periksa kembali kredensial Anda.");
+        setErrorMessage(result.message || "Username atau password yang Anda ketikkan salah.");
         setIsSubmitting(false);
       }
     }, 250);
@@ -79,7 +97,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           <button
             id="btn-close-login-modal"
             type="button"
-            onClick={onClose}
+            onClick={handleCloseModal}
             className="absolute top-4 right-4 p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
             title="Tutup"
           >
@@ -135,6 +153,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               e.preventDefault();
               handleExecuteLogin();
             }}
+            autoComplete="off"
             className="space-y-3.5"
           >
             <div>
@@ -147,10 +166,19 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 </div>
                 <input
                   id="input-login-username"
+                  name="ghpr_login_user"
                   type="text"
                   required
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  data-lpignore="true"
                   value={usernameInput}
-                  onChange={(e) => setUsernameInput(e.target.value)}
+                  onChange={(e) => {
+                    setUsernameInput(e.target.value);
+                    if (errorMessage) setErrorMessage("");
+                  }}
                   placeholder="Masukkan username atau NIP..."
                   className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3.5 py-2 text-xs sm:text-sm text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
@@ -167,10 +195,19 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 </div>
                 <input
                   id="input-login-password"
+                  name="ghpr_login_pass"
                   type={showPassword ? "text" : "password"}
                   required
+                  autoComplete="new-password"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  data-lpignore="true"
                   value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    if (errorMessage) setErrorMessage("");
+                  }}
                   placeholder="Masukkan kata sandi..."
                   className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-10 py-2 text-xs sm:text-sm text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
@@ -203,7 +240,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           <span>Surveilans Rabies • UPT Puskesmas Sananwetan</span>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseModal}
             className="text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
           >
             Tutup

@@ -1165,7 +1165,7 @@ export function authenticatePetugas(
   if (!matchedUser) {
     return {
       success: false,
-      message: `Akun '${rawInput}' tidak ditemukan. Silakan gunakan username (contoh: 'admin', 'widodo', 'sananwetan') atau NIP Anda.`
+      message: "Username atau password yang Anda ketikkan salah."
     };
   }
 
@@ -1174,8 +1174,8 @@ export function authenticatePetugas(
   // Verifikasi Kriptografis Password (SHA-256 Salted Hash)
   let isMatch = verifyPassword(cleanPass, matchedUser.password || "", cleanUsername);
 
-  // Fallback darurat jika password di local storage korup atau pengguna menggunakan password default
-  if (!isMatch) {
+  // Fallback darurat hanya jika data password di storage benar-benar kosong/hilang
+  if (!isMatch && (!matchedUser.password || matchedUser.password.trim() === "")) {
     const standardPasswords = [
       "password123",
       "admin123",
@@ -1185,7 +1185,6 @@ export function authenticatePetugas(
     ];
     if (standardPasswords.includes(cleanPass.toLowerCase())) {
       isMatch = true;
-      // Perbaiki hash password pada storage
       matchedUser.password = hashPassword(cleanPass, cleanUsername);
       try {
         saveOfficerProfiles(allProfiles);
@@ -1196,7 +1195,7 @@ export function authenticatePetugas(
   if (!isMatch) {
     return {
       success: false,
-      message: "Kata sandi yang Anda masukkan salah. Password bawaan sistem adalah 'password123'."
+      message: "Username atau password yang Anda ketikkan salah."
     };
   }
 
