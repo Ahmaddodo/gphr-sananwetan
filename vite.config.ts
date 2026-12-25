@@ -29,9 +29,11 @@ export default defineConfig(() => {
           'maskable-icon-512.png'
         ],
         manifest: {
-          name: 'GHPR UPT Puskesmas Sananwetan',
-          short_name: 'GHPR Sananwetan',
+          id: base,
+          name: 'PE GHPR Sananwetan',
+          short_name: 'PE GHPR',
           description: 'pe ghpr upt puskesmas sananwetan',
+          lang: 'id',
           theme_color: '#16a34a',
           background_color: '#ffffff',
           display: 'standalone',
@@ -41,17 +43,25 @@ export default defineConfig(() => {
             {
               src: 'pwa-192x192.png',
               sizes: '192x192',
-              type: 'image/png'
+              type: 'image/png',
+              purpose: 'any'
             },
             {
               src: 'pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
-              purpose: 'any maskable'
+              purpose: 'any'
+            },
+            {
+              src: 'maskable-icon-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable'
             }
           ]
         },
         workbox: {
+          cacheId: 'ghpr-sananwetan-v2',
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
           cleanupOutdatedCaches: true,
