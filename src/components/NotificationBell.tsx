@@ -89,13 +89,13 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   };
 
   return (
-    <div className="relative" ref={popoverRef}>
+    <div className="relative shrink-0 overflow-visible" ref={popoverRef}>
       {/* Bell Button */}
       <button
         id="btn-notification-bell"
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`relative p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
+        className={`ghpr-header-icon-btn relative md:p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center shrink-0 overflow-visible ${
           isOpen
             ? "bg-blue-50 border-blue-300 text-blue-700 shadow-xs"
             : unreadCount > 0
@@ -103,12 +103,13 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
             : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         }`}
         title="Pemberitahuan Jadwal Jatuh Tempo & Pasien Baru"
+        aria-label={`Notifikasi (${unreadCount} belum dibaca)`}
       >
         <Bell size={18} className={unreadCount > 0 ? "animate-wiggle" : ""} />
 
         {/* Unread Badge Counter */}
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] px-1 items-center justify-center rounded-full bg-rose-600 text-[10px] font-black text-white shadow-xs animate-pulse">
+          <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] px-1 items-center justify-center rounded-full bg-rose-600 text-[10px] leading-none font-black text-white shadow-xs ring-2 ring-white pointer-events-none">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
@@ -118,7 +119,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       {isOpen && (
         <div
           id="popover-notification-center"
-          className="absolute right-0 mt-2 w-[340px] sm:w-[420px] max-w-[92vw] bg-white rounded-2xl border border-slate-200 shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+          className="fixed left-3 right-3 top-16 md:top-auto md:left-auto md:absolute md:right-0 md:mt-2 md:w-[420px] max-w-[calc(100vw-24px)] bg-white rounded-2xl border border-slate-200 shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         >
           {/* Header */}
           <div className="bg-slate-900 text-white p-3.5 sm:p-4 flex items-center justify-between">

@@ -1421,7 +1421,8 @@ export default function App() {
     const updateOffsets = () => {
       const hdr = document.querySelector("header");
       if (hdr) {
-        setHeaderHeight(Math.round(hdr.getBoundingClientRect().height));
+        const isSticky = window.getComputedStyle(hdr).position === "sticky";
+        setHeaderHeight(isSticky ? Math.round(hdr.getBoundingClientRect().height) : 0);
       }
       const prog = document.getElementById("ghpr-accordion-progress-bar");
       if (prog) {

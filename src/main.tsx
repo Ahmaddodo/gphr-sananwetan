@@ -22,40 +22,49 @@ try {
   console.warn("Inisialisasi cache sync tertunda:", err);
 }
 
-// Registrasi Service Worker PWA otomatis dengan refresh instan saat versi baru terdeteksi di production
+// Registrasi Service Worker PWA (1 kali saja via virtual:pwa-register dari vite-plugin-pwa)
+// Path sw.js dan scope otomatis mengikuti base Vite (import.meta.env.BASE_URL):
+// - GitHub Pages: /gphr-sananwetan/sw.js (scope: /gphr-sananwetan/)
+// - Preview / build relatif: ./sw.js (scope: ./)
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !import.meta.env.DEV) {
   try {
-    const updateSW = registerSW({
+    let swRegistration: ServiceWorkerRegistration | undefined;
+
+    registerSW({
       immediate: true,
+      onRegisteredSW(_swUrl, registration) {
+        swRegistration = registration;
+        if (registration) {
+          console.log('SW terdaftar:', registration.scope);
+        }
+      },
+      onRegisterError(error) {
+        console.error('SW gagal daftar:', error);
+      },
       onNeedRefresh() {
-        console.log('Update versi baru aplikasi GHPR terdeteksi, memuat versi terbaru secara otomatis...');
-        try {
-          updateSW(true);
-        } catch (e) {}
+        // Jangan reload halaman otomatis agar petugas tidak kehilangan isian form.
+        // Versi baru akan aktif otomatis pada pemuatan halaman berikutnya.
+        console.log('Versi baru aplikasi GHPR tersedia dan akan aktif saat halaman dimuat ulang.');
       },
       onOfflineReady() {
         console.log('Aplikasi Form GHPR siap digunakan secara offline.');
       },
     });
 
-    // Pengecekan versi baru secara berkala (tiap 30 menit) & saat tab kembali aktif
+    // Pengecekan update SW secara berkala (tanpa reload halaman otomatis)
     setInterval(() => {
-      if (navigator.onLine) {
-        try {
-          updateSW(false);
-        } catch (e) {}
+      if (navigator.onLine && swRegistration) {
+        swRegistration.update().catch(() => {});
       }
     }, 30 * 60 * 1000);
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && navigator.onLine) {
-        try {
-          updateSW(false);
-        } catch (e) {}
+      if (document.visibilityState === 'visible' && navigator.onLine && swRegistration) {
+        swRegistration.update().catch(() => {});
       }
     });
   } catch (swErr) {
-    console.warn("PWA Service Worker registration skipped:", swErr);
+    console.error('SW gagal daftar:', swErr);
   }
 }
 
