@@ -468,18 +468,18 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex flex-col md:flex-row md:items-center gap-3 md:gap-2.5 md:flex-wrap w-full md:w-auto">
             {/* Filter Tahun */}
-            <div className="flex items-center gap-1.5 text-xs">
-              <Calendar size={14} className="text-slate-500" />
-              <label htmlFor="filter-year" className="font-semibold text-slate-700">
-                Tahun:
+            <div className="flex flex-col md:flex-row md:items-center gap-1.5 text-xs w-full md:w-auto">
+              <label htmlFor="filter-year" className="font-bold md:font-semibold text-slate-900 md:text-slate-700 text-[15px] md:text-xs flex items-center gap-1.5">
+                <Calendar size={14} className="text-slate-600 md:text-slate-500" />
+                <span>Tahun:</span>
               </label>
               <select
                 id="filter-year"
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(e.target.value)}
-                className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
+                className="w-full md:w-auto min-h-[48px] md:min-h-0 bg-slate-50 border border-slate-300 rounded-[10px] md:rounded-xl px-3 py-2.5 md:py-1.5 text-[16px] md:text-xs font-bold text-slate-900 md:text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
               >
                 <option value="all">Semua Tahun</option>
                 {availableYears.map((yr) => (
@@ -491,16 +491,16 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
             </div>
 
             {/* Filter Kelurahan */}
-            <div className="flex items-center gap-1.5 text-xs">
-              <MapPin size={14} className="text-slate-500" />
-              <label htmlFor="filter-kelurahan" className="font-semibold text-slate-700">
-                Kelurahan:
+            <div className="flex flex-col md:flex-row md:items-center gap-1.5 text-xs w-full md:w-auto">
+              <label htmlFor="filter-kelurahan" className="font-bold md:font-semibold text-slate-900 md:text-slate-700 text-[15px] md:text-xs flex items-center gap-1.5">
+                <MapPin size={14} className="text-slate-600 md:text-slate-500" />
+                <span>Kelurahan:</span>
               </label>
               <select
                 id="filter-kelurahan"
                 value={selectedKelurahan}
                 onChange={(e) => setSelectedKelurahan(e.target.value)}
-                className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
+                className="w-full md:w-auto min-h-[48px] md:min-h-0 bg-slate-50 border border-slate-300 rounded-[10px] md:rounded-xl px-3 py-2.5 md:py-1.5 text-[16px] md:text-xs font-bold text-slate-900 md:text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
               >
                 <option value="all">Semua Kelurahan</option>
                 {WILAYAH_SANANWETAN.map((kel) => (
@@ -519,7 +519,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                   setSelectedYear("all");
                   setSelectedKelurahan("all");
                 }}
-                className="text-xs text-blue-600 hover:text-blue-800 font-bold px-2 py-1 underline cursor-pointer"
+                className="min-h-[48px] md:min-h-0 w-full md:w-auto text-sm md:text-xs text-blue-700 md:text-blue-600 hover:text-blue-800 font-bold px-3 md:px-2 py-2 md:py-1 rounded-[10px] md:rounded-none bg-blue-50 md:bg-transparent underline cursor-pointer"
               >
                 Reset Filter
               </button>
@@ -529,7 +529,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
       </section>
 
       {/* 3. KARTU INDIKATOR UTAMA (KEY METRICS) */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
+      <section className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
         {/* Total Kasus */}
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
@@ -595,7 +595,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
         </div>
 
         {/* Cakupan Vaksinasi VAR */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-indigo-200 bg-linear-to-b from-indigo-50/40 to-white shadow-xs flex flex-col justify-between col-span-2 sm:col-span-1">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-indigo-200 bg-linear-to-b from-indigo-50/40 to-white shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-indigo-900">Dosis VAR Diberikan</span>
             <div className="h-8 w-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
@@ -808,7 +808,8 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
           )}
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
+        {/* Tampilan Desktop/Tablet: Tabel dengan scroll terisolasi di dalam card */}
+        <div className="hidden md:block ghpr-table-scroll overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full text-left text-xs text-slate-700">
             <thead className="bg-slate-50 text-slate-900 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
               <tr>
@@ -861,6 +862,66 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Tampilan HP: Card per baris agar mudah dibaca tanpa geser samping */}
+        <div className="md:hidden space-y-3">
+          {recentPublicCases.length > 0 ? (
+            recentPublicCases.map((item, idx) => (
+              <div
+                key={item.id || idx}
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="h-8 w-8 rounded-full bg-blue-100 text-blue-800 font-bold flex items-center justify-center text-xs shrink-0">
+                      {item.initialName.charAt(0)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[15px] font-bold text-slate-900 truncate">
+                        {item.initialName}
+                      </div>
+                      <div className="text-[13px] text-slate-700">
+                        Usia: {item.umur}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold text-right shrink-0 ${
+                      item.status === "Dalam Pemantauan (Aktif)"
+                        ? "bg-amber-100 text-amber-950"
+                        : "bg-emerald-100 text-emerald-950"
+                    }`}
+                  >
+                    {item.status === "Dalam Pemantauan (Aktif)" ? "Aktif" : "Selesai"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-1.5 pt-2 border-t border-slate-200/80 text-[14px] text-slate-800">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-600 font-medium">Wilayah:</span>
+                    <span className="font-semibold text-slate-900 text-right">Kel. {item.kelurahan}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-600 font-medium">Spesies HPR:</span>
+                    <span className="font-semibold text-slate-900 text-right">{item.hewan}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-600 font-medium">Tanggal:</span>
+                    <span className="font-semibold text-slate-900 text-right">{item.tanggal}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-600 font-medium">Status:</span>
+                    <span className="font-semibold text-slate-900 text-right">{item.status}</span>
+                  </div>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">
+              Belum ada data kasus yang tercatat untuk filter ini
+            </div>
+          )}
         </div>
       </section>
 

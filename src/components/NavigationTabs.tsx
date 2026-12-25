@@ -48,19 +48,19 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
 
   return (
     <div className="bg-white border-b border-slate-200 shadow-2xs print:hidden">
-      <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
-        <div className="flex items-center justify-between gap-3 overflow-x-auto no-scrollbar py-2">
+      <div className="mx-auto max-w-[1200px] px-4 md:px-6">
+        <div className="flex items-center justify-between gap-2 md:gap-3 overflow-x-auto max-w-full no-scrollbar py-2">
           {/* Main Navigation Tabs */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {/* Tab 1: Beranda Infografis Publik (Selalu Tampil Pertama) */}
             <button
               id="nav-tab-home"
               type="button"
               onClick={() => setActiveTab("home")}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 md:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === "home"
                   ? "bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/20"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  : "bg-slate-100 text-slate-800 md:text-slate-700 hover:bg-slate-200"
               }`}
             >
               <Home size={16} />
@@ -73,10 +73,10 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
                 id="nav-tab-form"
                 type="button"
                 onClick={() => setActiveTab("form")}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 md:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === "form"
                     ? "bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/20"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    : "bg-slate-100 text-slate-800 md:text-slate-700 hover:bg-slate-200"
                 }`}
               >
                 <FileText size={16} />
@@ -100,10 +100,10 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
                   setActiveTab("monitoring");
                 }
               }}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer relative ${
+              className={`flex items-center gap-2 px-3.5 md:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer relative whitespace-nowrap shrink-0 ${
                 activeTab === "monitoring"
                   ? "bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/20"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  : "bg-slate-100 text-slate-800 md:text-slate-700 hover:bg-slate-200"
               }`}
             >
               <Users size={16} />
@@ -147,10 +147,10 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
                 id="nav-tab-settings"
                 type="button"
                 onClick={() => setActiveTab("settings")}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 md:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === "settings"
                     ? "bg-indigo-700 text-white shadow-sm ring-2 ring-indigo-500/20"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    : "bg-slate-100 text-slate-800 md:text-slate-700 hover:bg-slate-200"
                 }`}
                 title="Buka panel pengaturan username, kata sandi login, dan integrasi sistem (Hanya Admin)"
               >

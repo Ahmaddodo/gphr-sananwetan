@@ -1,5 +1,140 @@
 @import "tailwindcss";
 
+/* Sembunyikan scrollbar di bar navigasi horizontal tanpa memutus fungsi scroll */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* =====================================================================
+ * RESPONSIVE TABLET (max-width: 1024px) — Tidak mengubah desktop (>1024px)
+ * ===================================================================== */
+@media screen and (max-width: 1024px) {
+  html, body, #root {
+    overflow-x: clip;
+    max-width: 100vw;
+  }
+
+  .ghpr-form-shell {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* =====================================================================
+ * RESPONSIVE MOBILE (max-width: 768px) — Nyaman dipakai satu tangan di HP
+ * ===================================================================== */
+@media screen and (max-width: 768px) {
+  html, body, #root {
+    overflow-x: clip;
+    max-width: 100vw;
+  }
+
+  /* Mencegah auto-zoom di iOS/Android saat klik input (wajib >= 16px) */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  /* Standar ukuran & area sentuh field di dalam form */
+  .ghpr-form-card input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  .ghpr-form-card select {
+    min-height: 48px;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  .ghpr-form-card textarea {
+    min-height: 100px;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 16px;
+    line-height: 1.5;
+    resize: vertical;
+  }
+
+  /* Area sentuh checkbox & radio minimal 22px */
+  .ghpr-form-card input[type="checkbox"],
+  .ghpr-form-card input[type="radio"] {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
+  }
+
+  /* Ukuran font judul, section, dan label form di HP */
+  .ghpr-form-title {
+    font-size: 20px;
+    line-height: 1.3;
+  }
+
+  .ghpr-section-title {
+    font-size: 17px;
+    line-height: 1.35;
+  }
+
+  .ghpr-field-label {
+    font-size: 15px;
+    line-height: 1.35;
+    color: #0f172a;
+  }
+
+  .ghpr-field-error {
+    font-size: 14px;
+    line-height: 1.35;
+    color: #dc2626;
+  }
+
+  .ghpr-touch-btn {
+    min-height: 48px;
+    border-radius: 10px;
+  }
+
+  /* Tombol sticky bawah khusus HP untuk Simpan / Kirim / Lanjut */
+  .ghpr-mobile-sticky-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    width: 100%;
+    background-color: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-top: 1px solid #cbd5e1;
+    padding: 10px 16px max(12px, env(safe-area-inset-bottom));
+    box-shadow: 0 -6px 18px rgba(15, 23, 42, 0.1);
+  }
+
+  .ghpr-mobile-sticky-bar #btn-submit-form,
+  .ghpr-mobile-sticky-bar #btn-next-step {
+    width: 100%;
+    min-height: 52px;
+    height: 52px;
+    font-size: 15px;
+    border-radius: 10px;
+    justify-content: center;
+  }
+
+  /* Padding bawah pada form supaya field terakhir tidak tertutup tombol sticky */
+  .ghpr-form-shell {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  /* Scroll menyamping hanya di dalam wrapper tabel agar halaman tidak geser */
+  .ghpr-table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+}
+
 @media print {
   html, body {
     background: #ffffff !important;

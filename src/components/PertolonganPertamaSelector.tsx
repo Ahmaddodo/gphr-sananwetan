@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Check, CheckSquare, Square, RotateCcw, AlertCircle, Droplets, Syringe, ShieldAlert } from "lucide-react";
+import { RotateCcw, AlertCircle, Droplets, Syringe, ShieldAlert } from "lucide-react";
 import { FormGHPRData } from "../types";
 
 export interface PertolonganOption {
@@ -140,28 +140,28 @@ export const PertolonganPertamaSelector: React.FC<PertolonganPertamaSelectorProp
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+    <div className="flex flex-col gap-2" data-error={error ? "true" : undefined}>
+      <div className="flex flex-col md:flex-row md:flex-wrap md:items-center justify-between gap-2">
+        <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-wider text-slate-900 md:text-slate-700 uppercase flex flex-wrap items-center gap-1">
           <span>Pertolongan Pertama Dilakukan</span>
           {showAsterisk && (
-            <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none" title="Pilihan Tindakan">*</span>
+            <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-sm leading-none" title="Pilihan Tindakan">*</span>
           )}
-          <span className="ml-1 text-[11px] font-normal text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+          <span className="md:ml-1 text-[11px] font-medium md:font-normal text-emerald-800 md:text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 normal-case tracking-normal">
             Dapat memilih lebih dari satu
           </span>
         </label>
 
         <div className="flex items-center gap-2 text-xs">
           {selectedIds.size > 0 && (
-            <span className="font-semibold text-emerald-700 text-[11px]">
+            <span className="font-semibold text-emerald-700 text-[12px] md:text-[11px]">
               {selectedIds.size} Tindakan Dipilih
             </span>
           )}
           <button
             type="button"
             onClick={handleSelectAll}
-            className="text-[11px] text-blue-600 hover:text-blue-800 font-medium underline underline-offset-2 cursor-pointer"
+            className="min-h-[40px] md:min-h-0 px-2 md:px-0 inline-flex items-center text-[13px] md:text-[11px] text-blue-700 md:text-blue-600 hover:text-blue-800 font-semibold md:font-medium underline underline-offset-2 cursor-pointer"
           >
             Pilih Semua
           </button>
@@ -169,73 +169,69 @@ export const PertolonganPertamaSelector: React.FC<PertolonganPertamaSelectorProp
           <button
             type="button"
             onClick={handleClear}
-            className="text-[11px] text-slate-500 hover:text-slate-700 flex items-center gap-1 cursor-pointer"
+            className="min-h-[40px] md:min-h-0 px-2 md:px-0 inline-flex items-center gap-1 text-[13px] md:text-[11px] text-slate-700 md:text-slate-500 hover:text-slate-900 md:hover:text-slate-700 cursor-pointer"
           >
-            <RotateCcw size={11} />
+            <RotateCcw size={12} />
             Kosongkan
           </button>
         </div>
       </div>
 
       {/* Grid Multi-Option Checkboxes */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {PERTOLONGAN_OPTIONS.map((opt) => {
           const isChecked = selectedIds.has(opt.id);
           return (
-            <div
+            <label
               key={opt.id}
-              onClick={() => toggleOption(opt.id)}
-              className={`group flex items-start gap-3 p-3 rounded-xl border transition cursor-pointer select-none ${
+              className={`group flex items-start gap-3 p-3.5 md:p-3 min-h-[48px] rounded-[10px] md:rounded-xl border-2 md:border transition cursor-pointer select-none ${
                 isChecked
-                  ? "bg-emerald-50/80 border-emerald-400 shadow-xs ring-1 ring-emerald-400/30"
-                  : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/70"
+                  ? "bg-emerald-50 border-emerald-600 md:bg-emerald-50/80 md:border-emerald-400 shadow-xs ring-1 ring-emerald-500/30 md:ring-emerald-400/30"
+                  : "bg-white border-slate-300 md:border-slate-200 hover:border-slate-400 md:hover:border-slate-300 hover:bg-slate-50/70"
               }`}
             >
-              <div className="mt-0.5 shrink-0">
-                {isChecked ? (
-                  <div className="h-5 w-5 rounded-md bg-emerald-600 text-white flex items-center justify-center transition shadow-xs">
-                    <Check size={14} className="stroke-[3]" />
-                  </div>
-                ) : (
-                  <div className="h-5 w-5 rounded-md border-2 border-slate-300 bg-white group-hover:border-slate-400 transition" />
-                )}
-              </div>
+              <input
+                type="checkbox"
+                checked={isChecked}
+                onChange={() => toggleOption(opt.id)}
+                className="mt-0.5 h-[22px] w-[22px] md:h-4 md:w-4 shrink-0 rounded border-slate-400 text-emerald-600 accent-emerald-600 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+              />
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className={`text-xs font-bold ${isChecked ? "text-emerald-950" : "text-slate-800"}`}>
+                  <span className={`text-[15px] md:text-xs font-bold leading-snug ${isChecked ? "text-emerald-950" : "text-slate-900 md:text-slate-800"}`}>
                     {opt.label}
                   </span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                    className={`text-[11px] md:text-[10px] px-1.5 py-0.5 rounded font-semibold md:font-medium ${
                       isChecked
-                        ? "bg-emerald-200/80 text-emerald-900 font-semibold"
-                        : "bg-slate-100 text-slate-500"
+                        ? "bg-emerald-200/80 text-emerald-950 md:text-emerald-900 font-semibold"
+                        : "bg-slate-100 text-slate-700 md:text-slate-500"
                     }`}
                   >
                     {opt.tag}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 leading-snug mt-1">
+                <p className="text-[13px] md:text-[11px] text-slate-700 md:text-slate-500 leading-snug mt-1">
                   {opt.desc}
                 </p>
               </div>
-            </div>
+            </label>
           );
         })}
       </div>
 
       {/* Preview Nilai yang Tersimpan */}
-      <div className="mt-0.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs text-slate-600">
-        <span className="text-[11px] text-slate-500">Tercatat di Sistem & Spreadsheet:</span>
-        <span className="font-semibold text-slate-800 truncate ml-2 text-right">
+      <div className="mt-0.5 px-3 py-2 md:py-1.5 rounded-[10px] md:rounded-lg bg-slate-50 border border-slate-200/80 flex flex-col md:flex-row md:items-center md:justify-between gap-1 text-xs text-slate-700 md:text-slate-600">
+        <span className="text-[12px] md:text-[11px] text-slate-600 md:text-slate-500">Tercatat di Sistem & Spreadsheet:</span>
+        <span className="font-semibold text-slate-900 md:text-slate-800 break-words md:truncate md:ml-2 md:text-right">
           {value && value !== "-" ? value : "Belum ada tindakan dipilih"}
         </span>
       </div>
 
       {error && (
-        <span className="text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
-          <AlertCircle size={12} />
+        <span className="ghpr-field-error text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
+          <AlertCircle size={14} className="shrink-0" />
           {error}
         </span>
       )}

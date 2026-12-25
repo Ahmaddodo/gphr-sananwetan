@@ -51,11 +51,11 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
       </div>
 
       {/* Mode Switcher Buttons */}
-      <div className="grid grid-cols-3 gap-2 bg-slate-900/80 p-1.5 rounded-lg border border-slate-700">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 bg-slate-900/80 p-1.5 rounded-lg border border-slate-700">
         <button
           type="button"
           disabled
-          className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-bold bg-emerald-600 text-white shadow-sm cursor-default"
+          className="flex items-center justify-center gap-1.5 min-h-[48px] md:min-h-0 py-2 px-3 md:px-2 rounded-[10px] md:rounded-md text-xs font-bold bg-emerald-600 text-white shadow-sm cursor-default"
         >
           <ShieldCheck size={14} /> Stempel & TTD Resmi
         </button>
@@ -64,7 +64,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
           type="button"
           disabled
           title="Mode gambar manual dinonaktifkan"
-          className="flex items-center justify-center gap-1 py-2 px-1.5 rounded-md text-[11px] font-semibold text-slate-500 bg-slate-900/60 opacity-50 cursor-not-allowed select-none border border-slate-800"
+          className="flex items-center justify-center gap-1 min-h-[48px] md:min-h-0 py-2 px-3 md:px-1.5 rounded-[10px] md:rounded-md text-xs md:text-[11px] font-semibold text-slate-300 md:text-slate-500 bg-slate-900/60 opacity-60 md:opacity-50 cursor-not-allowed select-none border border-slate-800"
         >
           <PenTool size={13} /> Coret / Gambar <Lock size={10} className="ml-0.5 text-amber-400" />
         </button>
@@ -73,7 +73,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
           type="button"
           disabled
           title="Mode digital font dinonaktifkan"
-          className="flex items-center justify-center gap-1 py-2 px-1.5 rounded-md text-[11px] font-semibold text-slate-500 bg-slate-900/60 opacity-50 cursor-not-allowed select-none border border-slate-800"
+          className="flex items-center justify-center gap-1 min-h-[48px] md:min-h-0 py-2 px-3 md:px-1.5 rounded-[10px] md:rounded-md text-xs md:text-[11px] font-semibold text-slate-300 md:text-slate-500 bg-slate-900/60 opacity-60 md:opacity-50 cursor-not-allowed select-none border border-slate-800"
         >
           <Sparkles size={13} /> Digital Font <Lock size={10} className="ml-0.5 text-amber-400" />
         </button>

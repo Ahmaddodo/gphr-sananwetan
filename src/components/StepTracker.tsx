@@ -22,8 +22,8 @@ export const StepTracker: React.FC<StepTrackerProps> = ({
   setFeedbackCount,
 }) => {
   return (
-    <div className="mx-auto max-w-[1200px] px-4 sm:px-6 mt-3 sm:mt-4">
-      <div className="bg-white rounded-xl border border-slate-200 p-1.5 flex items-center gap-1.5 shadow-2xs overflow-x-auto max-w-full">
+    <div className="mx-auto max-w-[1200px] px-4 md:px-6 mt-3 sm:mt-4">
+      <div className="bg-white rounded-xl border border-slate-200 p-1.5 flex items-center gap-1.5 shadow-2xs overflow-x-auto no-scrollbar max-w-full">
         {stepsList.map((sItem, idx) => {
           const active = step === sItem.id;
           const done = step > sItem.id;
@@ -37,12 +37,12 @@ export const StepTracker: React.FC<StepTrackerProps> = ({
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
                 data-feedback={feedbackCount}
-                className={`flex items-center gap-2 rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 transition shrink-0 whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-2 rounded-lg px-3 py-2 md:py-2 transition shrink-0 whitespace-nowrap cursor-pointer min-h-[44px] md:min-h-0 ${
                   active
                     ? "bg-slate-900 text-white shadow-xs"
                     : done
-                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200/80 hover:bg-emerald-100/70"
-                    : "text-slate-600 bg-slate-50 border border-slate-200 hover:bg-slate-100"
+                    ? "bg-emerald-50 text-emerald-900 md:text-emerald-800 border border-emerald-200/80 hover:bg-emerald-100/70"
+                    : "text-slate-800 md:text-slate-600 bg-slate-50 border border-slate-200 hover:bg-slate-100"
                 }`}
               >
                 <div

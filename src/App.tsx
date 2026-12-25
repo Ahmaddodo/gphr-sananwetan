@@ -1141,10 +1141,20 @@ export default function App() {
     return Object.keys(errs).length === 0;
   };
 
+  const scrollToFirstError = () => {
+    setTimeout(() => {
+      const firstErr = document.querySelector('[data-error="true"]');
+      if (firstErr && typeof (firstErr as HTMLElement).scrollIntoView === "function") {
+        (firstErr as HTMLElement).scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 60);
+  };
+
   const nextStep = () => {
     setSubmitError("");
     if (!validateStep(step)) {
       setSubmitError(`Mohon lengkapi isian bertanda bintang (*) pada Langkah ${step} sebelum melanjutkan.`);
+      scrollToFirstError();
       return;
     }
     setStep((prev) => Math.min(4, prev + 1));
@@ -1293,7 +1303,7 @@ export default function App() {
         setSubmitError(
           `Mohon lengkapi isian bertanda bintang (*) pada Langkah ${s} (${stepsList[s - 1].title}) sebelum menyimpan.`
         );
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        scrollToFirstError();
         break;
       }
     }
@@ -1573,8 +1583,8 @@ export default function App() {
 
       {/* Success Notification Banner */}
       {submittedData && (
-        <div className="mx-auto max-w-[1200px] w-full px-6 pt-6 print:hidden">
-          <div className={`rounded-xl text-white p-5 flex items-start gap-4 shadow-md border ${
+        <div className="mx-auto max-w-[1200px] w-full px-4 md:px-6 pt-4 md:pt-6 print:hidden">
+          <div className={`rounded-xl text-white p-4 md:p-5 flex items-start gap-3 md:gap-4 shadow-md border ${
             editingCaseId
               ? "bg-amber-600 border-amber-500"
               : "bg-emerald-600 border-emerald-500"
@@ -1769,9 +1779,9 @@ export default function App() {
           </div>
 
           {/* Main Grid Formulir */}
-          <main className={`mx-auto w-full px-4 sm:px-6 py-4 sm:py-5 items-start flex-1 print:hidden ${
+          <main className={`ghpr-form-shell mx-auto w-full px-4 md:px-6 py-4 md:py-5 items-start flex-1 print:hidden ${
             isAdminMode
-              ? "max-w-[1200px] grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8"
+              ? "max-w-[1200px] grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 lg:gap-8"
               : "max-w-3xl flex justify-center"
           }`}>
             {/* Main Form Card */}
@@ -1809,11 +1819,11 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto sm:self-center">
                     <button
                       type="button"
                       onClick={() => toggleFlexibleMode()}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs ${
+                      className={`min-h-[48px] md:min-h-0 w-full sm:w-auto justify-center px-3.5 py-2 md:py-1.5 rounded-[10px] md:rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs ${
                         isFlexibleMode
                           ? "bg-emerald-600 hover:bg-emerald-700 text-white"
                           : "bg-white/20 hover:bg-white/30 text-white"
@@ -1826,14 +1836,14 @@ export default function App() {
                 </div>
               )}
 
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-                <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-4">
-                  <div>
-                    <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+              <div className="ghpr-form-card bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                <div className="px-4 py-3.5 md:px-6 md:py-4 border-b border-slate-100 flex items-center justify-between gap-3 md:gap-4">
+                  <div className="min-w-0">
+                    <h2 className="ghpr-form-title text-[20px] leading-snug md:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
                       {React.createElement(currentStepItem.icon, { size: 18, className: "text-blue-600 shrink-0" })}
-                      Langkah {step}: {currentStepItem.title}
+                      <span className="min-w-0">Langkah {step}: {currentStepItem.title}</span>
                     </h2>
-                    <p className="text-[11px] sm:text-xs font-semibold text-slate-500 tracking-wide mt-0.5">
+                    <p className="text-[13px] md:text-xs font-semibold text-slate-600 md:text-slate-500 tracking-normal md:tracking-wide mt-0.5 leading-snug">
                       {editingCaseId
                         ? "Mode Edit Kasus — Lengkapi seluruh isian bertanda bintang (*) sebelum menyimpan pembaruan."
                         : isFlexibleMode
@@ -1841,12 +1851,12 @@ export default function App() {
                         : "Formulir Surveilans PE GHPR — Lengkapi isian bertanda bintang (*)."}
                     </p>
                   </div>
-                  <span className="text-xs font-mono font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1">
+                  <span className="text-xs font-mono font-bold text-slate-700 md:text-slate-500 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1 shrink-0">
                     {step}/4
                   </span>
                 </div>
 
-                <div className="p-5 sm:p-6 md:p-7 flex-1">
+                <div className="p-4 md:p-6 lg:p-7 flex-1">
                   <FormSteps
                     step={step}
                     formData={formData}
@@ -1869,12 +1879,12 @@ export default function App() {
                   />
 
                 {/* Form Footer Action Buttons */}
-                <div className="mt-8 pt-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
+                <div className="mt-6 md:mt-8 pt-5 md:pt-6 border-t border-slate-100 flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-3">
+                  <div className="grid grid-cols-2 md:flex md:items-center gap-2 w-full md:w-auto">
                     <button
                       onClick={prevStep}
                       disabled={step === 1}
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 uppercase tracking-wider disabled:opacity-40 hover:bg-slate-50 transition"
+                      className="ghpr-touch-btn inline-flex items-center justify-center gap-2 rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-4 md:px-5 py-2.5 text-xs font-bold text-slate-900 md:text-slate-700 uppercase tracking-wider disabled:opacity-40 hover:bg-slate-50 transition cursor-pointer"
                     >
                       <ChevronLeft size={16} /> Kembali
                     </button>
@@ -1884,7 +1894,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleCancelEdit}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-3.5 py-2.5 text-xs font-bold text-amber-900 transition cursor-pointer"
+                        className="ghpr-touch-btn inline-flex items-center justify-center gap-1.5 rounded-[10px] md:rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-3.5 py-2.5 text-xs font-bold text-amber-900 transition cursor-pointer"
                         title="Batalkan proses edit dan kembali ke daftar pasien dipantau"
                       >
                         <X size={15} /> Batal Edit
@@ -1892,7 +1902,7 @@ export default function App() {
                     ) : (
                       <button
                         onClick={handleResetForm}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3.5 py-2.5 text-xs font-bold text-rose-700 transition"
+                        className="ghpr-touch-btn inline-flex items-center justify-center gap-1.5 rounded-[10px] md:rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3.5 py-2.5 text-xs font-bold text-rose-700 transition cursor-pointer"
                         title="Kosongkan seluruh isian formulir"
                       >
                         <RotateCcw size={15} /> Reset Form
@@ -1900,63 +1910,65 @@ export default function App() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-col md:flex-row md:items-center gap-2.5 md:gap-3 w-full md:w-auto">
                     <button
                       type="button"
                       onClick={() => setShowPdfModal(true)}
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-700 uppercase tracking-wider transition cursor-pointer"
+                      className="ghpr-touch-btn w-full md:w-auto inline-flex items-center justify-center gap-2 rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-slate-50 hover:bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-900 md:text-slate-700 uppercase tracking-wider transition cursor-pointer"
                     >
                       <Printer size={16} /> Cetak PDF
                     </button>
 
-                    {step < 4 ? (
-                      <button
-                        id="btn-next-step"
-                        type="button"
-                        onClick={nextStep}
-                        className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-2.5 text-xs font-bold text-white uppercase tracking-wider shadow-sm hover:bg-blue-700 active:scale-[0.98] transition cursor-pointer"
-                      >
-                        Lanjut <ChevronRight size={16} />
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        {editingCaseId && (
-                          <button
-                            type="button"
-                            onClick={handleCancelEdit}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-4 py-3 text-xs font-bold text-amber-900 uppercase tracking-wider transition cursor-pointer"
-                          >
-                            Batal Edit
-                          </button>
-                        )}
+                    <div className="ghpr-mobile-sticky-bar flex items-center gap-2 md:static md:p-0 md:bg-transparent md:border-0 md:shadow-none md:w-auto">
+                      {step < 4 ? (
                         <button
-                          id="btn-submit-form"
+                          id="btn-next-step"
                           type="button"
-                          onClick={handleSubmit}
-                          disabled={isSubmitting}
-                          className={`inline-flex items-center gap-2 rounded-lg active:scale-[0.98] px-7 py-3 text-xs font-bold text-white uppercase tracking-wider shadow-md transition disabled:opacity-60 cursor-pointer ${
-                            editingCaseId
-                              ? "bg-amber-600 hover:bg-amber-700 ring-2 ring-amber-400/30"
-                              : "bg-emerald-600 hover:bg-emerald-700"
-                          }`}
+                          onClick={nextStep}
+                          className="inline-flex items-center justify-center gap-2 rounded-[10px] md:rounded-lg bg-blue-600 px-6 py-2.5 text-xs font-bold text-white uppercase tracking-wider shadow-sm hover:bg-blue-700 active:scale-[0.98] transition cursor-pointer"
                         >
-                          {isSubmitting ? (
-                            <>
-                              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                              {editingCaseId ? "Menyimpan Perbaikan..." : "Menyimpan ke Sheets..."}
-                            </>
-                          ) : editingCaseId ? (
-                            <>
-                              <RefreshCw size={16} /> Perbarui Data di Google Sheets
-                            </>
-                          ) : (
-                            <>
-                              <Send size={16} /> Simpan ke Google Sheets
-                            </>
-                          )}
+                          Lanjut <ChevronRight size={16} />
                         </button>
-                      </div>
-                    )}
+                      ) : (
+                        <>
+                          {editingCaseId && (
+                            <button
+                              type="button"
+                              onClick={handleCancelEdit}
+                              className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-4 py-3 text-xs font-bold text-amber-900 uppercase tracking-wider transition cursor-pointer"
+                            >
+                              Batal Edit
+                            </button>
+                          )}
+                          <button
+                            id="btn-submit-form"
+                            type="button"
+                            onClick={handleSubmit}
+                            disabled={isSubmitting}
+                            className={`inline-flex items-center justify-center gap-2 rounded-[10px] md:rounded-lg active:scale-[0.98] px-7 py-3 text-xs font-bold text-white uppercase tracking-wider shadow-md transition disabled:opacity-60 cursor-pointer ${
+                              editingCaseId
+                                ? "bg-amber-600 hover:bg-amber-700 ring-2 ring-amber-400/30"
+                                : "bg-emerald-600 hover:bg-emerald-700"
+                            }`}
+                          >
+                            {isSubmitting ? (
+                              <>
+                                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                                {editingCaseId ? "Menyimpan Perbaikan..." : "Menyimpan ke Sheets..."}
+                              </>
+                            ) : editingCaseId ? (
+                              <>
+                                <RefreshCw size={16} /> Perbarui Data di Google Sheets
+                              </>
+                            ) : (
+                              <>
+                                <Send size={16} /> Simpan ke Google Sheets
+                              </>
+                            )}
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -1971,7 +1983,7 @@ export default function App() {
                         {editingCaseId ? (
                           <>Mode Perbaikan: Menyimpan akan <b>memperbarui baris data ({editingCaseId})</b> di Google Spreadsheet tanpa membuat duplikasi baris.</>
                         ) : isAdminMode ? (
-                          <>Rekam ke Spreadsheet: <b>1jRDFTZWEFTlNSVSP73LI_JGRrRlWyWsXeKrgEiAsBrg</b></>
+                          <>Rekam ke Spreadsheet: <b className="break-all">1jRDFTZWEFTlNSVSP73LI_JGRrRlWyWsXeKrgEiAsBrg</b></>
                         ) : (
                           <>Data laporan akan langsung tersimpan ke <b>Database Spreadsheet Resmi GHPR</b> & sinkron ke pemantauan.</>
                         )}
@@ -2015,8 +2027,8 @@ export default function App() {
                 )}
 
                 {submitError && (
-                  <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-700 flex items-center gap-2 font-medium">
-                    <TriangleAlert size={16} className="shrink-0 text-rose-600" />
+                  <div className="mt-4 rounded-[10px] md:rounded-lg border border-red-300 md:border-rose-200 bg-red-50 md:bg-rose-50 p-3.5 text-[14px] md:text-xs text-red-700 md:text-rose-700 flex items-center gap-2 font-semibold md:font-medium">
+                    <TriangleAlert size={16} className="shrink-0 text-red-600 md:text-rose-600" />
                     <span>{submitError}</span>
                   </div>
                 )}

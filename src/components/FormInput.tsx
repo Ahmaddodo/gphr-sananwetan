@@ -10,6 +10,7 @@ interface FormInputProps {
   updateField: (field: keyof FormGHPRData, value: string) => void;
   placeholder?: string;
   type?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
   required?: boolean;
   options?: string[];
   helpText?: string;
@@ -24,25 +25,30 @@ export const FormInput: React.FC<FormInputProps> = ({
   updateField,
   placeholder,
   type = "text",
+  inputMode,
   required,
   options,
   helpText,
   showAsterisk = true,
 }) => {
   return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+    <div
+      className="flex flex-col gap-1.5 min-w-0"
+      data-field={String(k)}
+      data-error={errors[k] ? "true" : undefined}
+    >
+      <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1 flex-wrap">
         <span>{label}</span>
         {required && showAsterisk && (
-          <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none" title="Wajib diisi">*</span>
+          <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-base md:text-sm leading-none" title="Wajib diisi">*</span>
         )}
       </label>
       {options ? (
         <select
           value={typeof formData[k] === "string" ? (formData[k] as string) : ""}
           onChange={(e) => updateField(k, e.target.value)}
-          className={`w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
-            errors[k] ? "border-rose-300 bg-rose-50/40" : "border-slate-200"
+          className={`w-full rounded-[10px] md:rounded-lg border bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 min-h-[48px] md:min-h-0 ${
+            errors[k] ? "border-red-500 md:border-rose-300 bg-rose-50/40" : "border-slate-300 md:border-slate-200"
           }`}
         >
           <option value="">-- Pilih {label} --</option>
@@ -58,8 +64,8 @@ export const FormInput: React.FC<FormInputProps> = ({
           onChange={(e) => updateField(k, e.target.value)}
           placeholder={placeholder}
           rows={3}
-          className={`w-full resize-none rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
-            errors[k] ? "border-rose-300 bg-rose-50/40" : "border-slate-200"
+          className={`w-full resize-y md:resize-none min-h-[100px] md:min-h-0 rounded-[10px] md:rounded-lg border bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 placeholder:text-slate-500 md:placeholder:text-slate-400 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
+            errors[k] ? "border-red-500 md:border-rose-300 bg-rose-50/40" : "border-slate-300 md:border-slate-200"
           }`}
         />
       ) : (
@@ -114,21 +120,22 @@ export const FormInput: React.FC<FormInputProps> = ({
           return (
             <input
               type={type}
+              inputMode={inputMode}
               value={inputValue}
               onChange={(e) => updateField(k, e.target.value)}
               placeholder={placeholder}
-              className={`w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
-                errors[k] ? "border-rose-300 bg-rose-50/40" : "border-slate-200"
+              className={`w-full rounded-[10px] md:rounded-lg border bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 placeholder:text-slate-500 md:placeholder:text-slate-400 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 min-h-[48px] md:min-h-0 ${
+                errors[k] ? "border-red-500 md:border-rose-300 bg-rose-50/40" : "border-slate-300 md:border-slate-200"
               }`}
             />
           );
         })()
       )}
-      {helpText && <p className="text-[11px] text-slate-500 mt-0.5">{helpText}</p>}
+      {helpText && <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500 mt-0.5 leading-snug">{helpText}</p>}
       {errors[k] && (
-        <span className="text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
-          <TriangleAlert size={12} />
-          {errors[k]}
+        <span className="ghpr-field-error text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1.5 mt-0.5 leading-snug">
+          <TriangleAlert size={14} className="shrink-0" />
+          <span>{errors[k]}</span>
         </span>
       )}
     </div>

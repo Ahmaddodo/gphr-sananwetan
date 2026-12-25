@@ -77,16 +77,16 @@ export const FormSteps: React.FC<FormStepsProps> = ({
   }, [formData.pelaksanaNama, formData.pelaksanaNIP, updateField]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {/* STEP 1 */}
       {step === 1 && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+        <div className="space-y-4 md:space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="flex flex-col gap-1.5 min-w-0" data-error={errors.tanggalKejadian || errors.waktuKejadian ? "true" : undefined}>
+              <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
                 <span>Tanggal Kejadian</span>
                 {showAsterisk && (
-                  <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none">*</span>
+                  <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-base md:text-sm leading-none">*</span>
                 )}
               </label>
               <input
@@ -103,21 +103,21 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                     updateField("waktuKejadian", `${newDate} ${currentJam || "10:00"}`);
                   }
                 }}
-                className={`w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
-                  errors.tanggalKejadian || errors.waktuKejadian ? "border-rose-300 bg-rose-50/40" : "border-slate-200"
+                className={`w-full rounded-[10px] md:rounded-lg border bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
+                  errors.tanggalKejadian || errors.waktuKejadian ? "border-red-500 md:border-rose-300 bg-rose-50/40" : "border-slate-300 md:border-slate-200"
                 }`}
               />
-              <p className="text-[11px] text-slate-500">Tanggal gigitan atau kontak HPR.</p>
+              <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">Tanggal gigitan atau kontak HPR.</p>
               {(errors.tanggalKejadian || errors.waktuKejadian) && (
-                <span className="text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
-                  <TriangleAlert size={12} />
+                <span className="ghpr-field-error text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
+                  <TriangleAlert size={14} className="shrink-0" />
                   {errors.tanggalKejadian || errors.waktuKejadian}
                 </span>
               )}
             </div>
 
             <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+              <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
                 <span>Jam Kejadian</span>
               </label>
               <input
@@ -136,28 +136,28 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   const curDate = formData.tanggalKejadian || (formData.waktuKejadian ? formData.waktuKejadian.split("T")[0].split(" ")[0] : new Date().toISOString().split("T")[0]);
                   updateField("waktuKejadian", `${curDate} ${newTime || "10:00"}`);
                 }}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                className="w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
               />
-              <p className="text-[11px] text-slate-500">Pukul / perkiraan waktu kontak.</p>
+              <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">Pukul / perkiraan waktu kontak.</p>
             </div>
 
             <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
-                <Calendar size={13} className="text-blue-600" />
+              <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
+                <Calendar size={14} className="text-blue-600 shrink-0" />
                 <span>Tgl Berkunjung ke Faskes</span>
               </label>
               <input
                 type="date"
                 value={formData.tanggalBerkunjungFaskes || ""}
                 onChange={(e) => updateField("tanggalBerkunjungFaskes", e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                className="w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
               />
-              <p className="text-[11px] text-slate-500">Tanggal pertama kali berobat ke Faskes.</p>
+              <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">Tanggal pertama kali berobat ke Faskes.</p>
             </div>
 
             <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
-                <Building2 size={13} className="text-blue-600" />
+              <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
+                <Building2 size={14} className="text-blue-600 shrink-0" />
                 <span>Fasilitas Kesehatan (Faskes)</span>
               </label>
               <div className="relative">
@@ -186,7 +186,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       updateField("sumberLaporan", val);
                     }
                   }}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                  className="w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                 >
                   <option value="">-- Pilih Fasilitas Kesehatan --</option>
                   <option value="RSUD Mardi Waluyo">RSUD Mardi Waluyo (Rabies Center)</option>
@@ -220,19 +220,19 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                     updateField("sumberLaporan", val);
                   }}
                   placeholder="Ketik nama fasilitas kesehatan / sumber laporan..."
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                  className="mt-1 w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                 />
               )}
-              <p className="text-[11px] text-slate-500">Disinkronkan dengan Sumber Laporan (Rekomendasi Tim).</p>
+              <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">Disinkronkan dengan Sumber Laporan (Rekomendasi Tim).</p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-5">
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+          <div className="grid grid-cols-1 gap-4 md:gap-5">
+            <div className="flex flex-col gap-1.5 min-w-0" data-error={errors.sumberInfo ? "true" : undefined}>
+              <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
                 <span>Sumber Informasi</span>
                 {showAsterisk && (
-                  <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none">*</span>
+                  <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-base md:text-sm leading-none">*</span>
                 )}
               </label>
               <div className="relative">
@@ -250,8 +250,8 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       updateField("sumberInfo", val);
                     }
                   }}
-                  className={`w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
-                    errors.sumberInfo ? "border-rose-300 bg-rose-50/40" : "border-slate-200"
+                  className={`w-full rounded-[10px] md:rounded-lg border bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
+                    errors.sumberInfo ? "border-red-500 md:border-rose-300 bg-rose-50/40" : "border-slate-300 md:border-slate-200"
                   }`}
                 >
                   <option value="">-- Pilih Sumber Informasi --</option>
@@ -268,15 +268,15 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   value={formData.sumberInfo === "Lainnya" ? "" : formData.sumberInfo}
                   onChange={(e) => updateField("sumberInfo", e.target.value)}
                   placeholder="Ketik sumber informasi lainnya..."
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                  className="mt-1 w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                 />
               )}
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">
                 Pilihan: Orang tua, Warga, Penderita, Keluarga, atau Lainnya.
               </p>
               {errors.sumberInfo && (
-                <span className="text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
-                  <TriangleAlert size={12} />
+                <span className="ghpr-field-error text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
+                  <TriangleAlert size={14} className="shrink-0" />
                   {errors.sumberInfo}
                 </span>
               )}
@@ -294,13 +294,13 @@ export const FormSteps: React.FC<FormStepsProps> = ({
             showAsterisk={showAsterisk}
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5">
             {/* Kelurahan/Desa */}
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+            <div className="flex flex-col gap-1.5 min-w-0" data-error={errors.kelurahan || errors.kelurahanCustom ? "true" : undefined}>
+              <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
                 <span>Kelurahan/Desa</span>
                 {showAsterisk && (
-                  <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none">*</span>
+                  <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-base md:text-sm leading-none">*</span>
                 )}
               </label>
               <div className="relative">
@@ -309,8 +309,8 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   value={formData.kelurahan}
                   onChange={(e) => updateField("kelurahan", e.target.value)}
                   placeholder="Ketik atau pilih kelurahan..."
-                  className={`w-full rounded-lg border bg-white px-3.5 py-2.5 pr-9 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
-                    errors.kelurahan ? "border-rose-300 bg-rose-50/40" : "border-slate-200"
+                  className={`w-full rounded-[10px] md:rounded-lg border bg-white px-3 md:px-3.5 py-3 md:py-2.5 pr-9 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
+                    errors.kelurahan ? "border-red-500 md:border-rose-300 bg-rose-50/40" : "border-slate-300 md:border-slate-200"
                   }`}
                 />
                 <datalist id="kelurahan-datalist">
@@ -319,40 +319,40 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   ))}
                   <option value={OTHER_DATALIST} />
                 </datalist>
-                <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
-                  <ChevronRight className="rotate-90" size={14} />
+                <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 md:text-slate-400">
+                  <ChevronRight className="rotate-90" size={16} />
                 </div>
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">
                 Pilihan: {listKelurahan.join(", ")}. Bisa ketik manual.
               </p>
               {errors.kelurahan && (
-                <span className="text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
-                  <TriangleAlert size={12} />
+                <span className="ghpr-field-error text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
+                  <TriangleAlert size={14} className="shrink-0" />
                   {errors.kelurahan}
                 </span>
               )}
 
               {isOther(formData.kelurahan) && (
-                <div className="mt-2 p-3 bg-amber-50/80 border border-amber-200 rounded-lg">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1">
+                <div className="mt-2 p-3 bg-amber-50/80 border border-amber-300 md:border-amber-200 rounded-[10px] md:rounded-lg">
+                  <label className="text-[14px] md:text-[11px] font-bold uppercase tracking-wider text-amber-900 md:text-amber-800 flex items-center gap-1">
                     <span>Ketik Kelurahan/Desa Manual</span>
                     {showAsterisk && (
-                      <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none">*</span>
+                      <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-base md:text-sm leading-none">*</span>
                     )}
                   </label>
                   <input
                     value={formData.kelurahanCustom}
                     onChange={(e) => updateField("kelurahanCustom", e.target.value)}
                     placeholder="Contoh: Karangsari, Tanggung..."
-                    className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 ${
-                      errors.kelurahanCustom ? "border-rose-400" : "border-amber-200"
+                    className={`mt-1.5 w-full rounded-[10px] md:rounded-lg border bg-white px-3 py-3 md:py-2 text-[16px] md:text-sm text-slate-900 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 ${
+                      errors.kelurahanCustom ? "border-red-500 md:border-rose-400" : "border-amber-300 md:border-amber-200"
                     }`}
                     autoFocus
                   />
                   {errors.kelurahanCustom && (
-                    <span className="mt-1 text-[11px] text-rose-600 font-semibold flex items-center gap-1">
-                      <TriangleAlert size={12} />
+                    <span className="ghpr-field-error mt-1 text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1">
+                      <TriangleAlert size={14} className="shrink-0" />
                       {errors.kelurahanCustom}
                     </span>
                   )}
@@ -361,16 +361,16 @@ export const FormSteps: React.FC<FormStepsProps> = ({
             </div>
 
             {/* Kecamatan */}
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+            <div className="flex flex-col gap-1.5 min-w-0" data-error={errors.kecamatan || errors.kecamatanCustom ? "true" : undefined}>
+              <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
                 <span>Kecamatan</span>
                 {showAsterisk && (
-                  <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none">*</span>
+                  <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-base md:text-sm leading-none">*</span>
                 )}
               </label>
 
               {/* Tombol Pilihan Cepat */}
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-1 md:flex md:flex-wrap gap-2 md:gap-1.5">
                 {[...listKecamatan, "Lainnya"].map((opt) => {
                   const isSel =
                     opt === "Lainnya"
@@ -388,10 +388,10 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                           updateField("kecamatanCustom", "");
                         }
                       }}
-                      className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition cursor-pointer ${
+                      className={`min-h-[48px] md:min-h-0 px-4 md:px-3 py-2.5 md:py-1.5 text-[15px] md:text-xs font-semibold rounded-[10px] md:rounded-md border-2 md:border text-left md:text-center transition cursor-pointer ${
                         isSel
                           ? "bg-slate-900 text-white border-slate-900 shadow-sm"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          : "bg-slate-50 text-slate-900 md:text-slate-700 border-slate-300 md:border-slate-200 hover:bg-slate-100"
                       }`}
                     >
                       {opt}
@@ -407,8 +407,8 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   value={formData.kecamatan}
                   onChange={(e) => updateField("kecamatan", e.target.value)}
                   placeholder="Atau ketik Kecamatan secara langsung..."
-                  className={`w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
-                    errors.kecamatan ? "border-rose-300 bg-rose-50/40" : "border-slate-200"
+                  className={`w-full rounded-[10px] md:rounded-lg border bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
+                    errors.kecamatan ? "border-red-500 md:border-rose-300 bg-rose-50/40" : "border-slate-300 md:border-slate-200"
                   }`}
                 />
                 <datalist id="kecamatan-datalist">
@@ -420,32 +420,32 @@ export const FormSteps: React.FC<FormStepsProps> = ({
               </div>
 
               {errors.kecamatan && !isOther(formData.kecamatan) && (
-                <span className="text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
-                  <TriangleAlert size={12} />
+                <span className="ghpr-field-error text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
+                  <TriangleAlert size={14} className="shrink-0" />
                   {errors.kecamatan}
                 </span>
               )}
 
               {isOther(formData.kecamatan) && (
-                <div className="mt-1 p-3 bg-amber-50/80 border border-amber-200 rounded-lg">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1">
+                <div className="mt-1 p-3 bg-amber-50/80 border border-amber-300 md:border-amber-200 rounded-[10px] md:rounded-lg">
+                  <label className="text-[14px] md:text-[11px] font-bold uppercase tracking-wider text-amber-900 md:text-amber-800 flex items-center gap-1">
                     <span>Ketik Kecamatan Manual</span>
                     {showAsterisk && (
-                      <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none">*</span>
+                      <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-base md:text-sm leading-none">*</span>
                     )}
                   </label>
                   <input
                     value={formData.kecamatanCustom}
                     onChange={(e) => updateField("kecamatanCustom", e.target.value)}
                     placeholder="Contoh: Sanankulon, Nglegok..."
-                    className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 ${
-                      errors.kecamatanCustom ? "border-rose-400" : "border-amber-200"
+                    className={`mt-1.5 w-full rounded-[10px] md:rounded-lg border bg-white px-3 py-3 md:py-2 text-[16px] md:text-sm text-slate-900 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 ${
+                      errors.kecamatanCustom ? "border-red-500 md:border-rose-400" : "border-amber-300 md:border-amber-200"
                     }`}
                     autoFocus
                   />
                   {errors.kecamatanCustom && (
-                    <span className="mt-1 text-[11px] text-rose-600 font-semibold flex items-center gap-1">
-                      <TriangleAlert size={12} />
+                    <span className="ghpr-field-error mt-1 text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1">
+                      <TriangleAlert size={14} className="shrink-0" />
                       {errors.kecamatanCustom}
                     </span>
                   )}
@@ -454,18 +454,18 @@ export const FormSteps: React.FC<FormStepsProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5">
             {/* Kab/Kota */}
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+            <div className="flex flex-col gap-1.5 min-w-0" data-error={errors.kabupatenKota || errors.kabupatenKotaCustom ? "true" : undefined}>
+              <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
                 <span>Kab/Kota</span>
                 {showAsterisk && (
-                  <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none">*</span>
+                  <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-base md:text-sm leading-none">*</span>
                 )}
               </label>
 
               {/* Tombol Pilihan Cepat */}
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-1 md:flex md:flex-wrap gap-2 md:gap-1.5">
                 {["Kota Blitar", "Kab Blitar", "Lainnya"].map((opt) => {
                   const isSel =
                     opt === "Lainnya"
@@ -483,10 +483,10 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                           updateField("kabupatenKotaCustom", "");
                         }
                       }}
-                      className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition cursor-pointer ${
+                      className={`min-h-[48px] md:min-h-0 px-4 md:px-3 py-2.5 md:py-1.5 text-[15px] md:text-xs font-semibold rounded-[10px] md:rounded-md border-2 md:border text-left md:text-center transition cursor-pointer ${
                         isSel
                           ? "bg-slate-900 text-white border-slate-900 shadow-sm"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          : "bg-slate-50 text-slate-900 md:text-slate-700 border-slate-300 md:border-slate-200 hover:bg-slate-100"
                       }`}
                     >
                       {opt}
@@ -502,8 +502,8 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   value={formData.kabupatenKota}
                   onChange={(e) => updateField("kabupatenKota", e.target.value)}
                   placeholder="Atau ketik Kab/Kota secara langsung..."
-                  className={`w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
-                    errors.kabupatenKota ? "border-rose-300 bg-rose-50/40" : "border-slate-200"
+                  className={`w-full rounded-[10px] md:rounded-lg border bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
+                    errors.kabupatenKota ? "border-red-500 md:border-rose-300 bg-rose-50/40" : "border-slate-300 md:border-slate-200"
                   }`}
                 />
                 <datalist id="kabkota-datalist">
@@ -515,32 +515,32 @@ export const FormSteps: React.FC<FormStepsProps> = ({
               </div>
 
               {errors.kabupatenKota && !isOther(formData.kabupatenKota) && (
-                <span className="text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
-                  <TriangleAlert size={12} />
+                <span className="ghpr-field-error text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
+                  <TriangleAlert size={14} className="shrink-0" />
                   {errors.kabupatenKota}
                 </span>
               )}
 
               {isOther(formData.kabupatenKota) && (
-                <div className="mt-1 p-3 bg-amber-50/80 border border-amber-200 rounded-lg">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1">
+                <div className="mt-1 p-3 bg-amber-50/80 border border-amber-300 md:border-amber-200 rounded-[10px] md:rounded-lg">
+                  <label className="text-[14px] md:text-[11px] font-bold uppercase tracking-wider text-amber-900 md:text-amber-800 flex items-center gap-1">
                     <span>Ketik Kab/Kota Manual</span>
                     {showAsterisk && (
-                      <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none">*</span>
+                      <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-base md:text-sm leading-none">*</span>
                     )}
                   </label>
                   <input
                     value={formData.kabupatenKotaCustom}
                     onChange={(e) => updateField("kabupatenKotaCustom", e.target.value)}
                     placeholder="Contoh: Kabupaten Tulungagung..."
-                    className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 ${
-                      errors.kabupatenKotaCustom ? "border-rose-400" : "border-amber-200"
+                    className={`mt-1.5 w-full rounded-[10px] md:rounded-lg border bg-white px-3 py-3 md:py-2 text-[16px] md:text-sm text-slate-900 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 ${
+                      errors.kabupatenKotaCustom ? "border-red-500 md:border-rose-400" : "border-amber-300 md:border-amber-200"
                     }`}
                     autoFocus
                   />
                   {errors.kabupatenKotaCustom && (
-                    <span className="mt-1 text-[11px] text-rose-600 font-semibold flex items-center gap-1">
-                      <TriangleAlert size={12} />
+                    <span className="ghpr-field-error mt-1 text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1">
+                      <TriangleAlert size={14} className="shrink-0" />
                       {errors.kabupatenKotaCustom}
                     </span>
                   )}
@@ -559,22 +559,22 @@ export const FormSteps: React.FC<FormStepsProps> = ({
             />
           </div>
 
-          <div className="rounded-lg bg-slate-100 border border-slate-200 p-3.5 flex flex-wrap gap-3 text-xs max-w-full overflow-hidden">
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-500 uppercase font-bold tracking-wider text-[10px]">Final Kelurahan:</span>
-              <span className="font-mono font-bold text-slate-900 bg-white border border-slate-200 rounded px-2 py-0.5">
+          <div className="rounded-[10px] md:rounded-lg bg-slate-100 border border-slate-200 p-3.5 flex flex-col md:flex-row md:flex-wrap gap-2.5 md:gap-3 text-xs max-w-full overflow-hidden">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-slate-700 md:text-slate-500 uppercase font-bold tracking-wider text-[11px] md:text-[10px]">Final Kelurahan:</span>
+              <span className="font-mono font-bold text-slate-900 bg-white border border-slate-200 rounded px-2 py-0.5 break-words">
                 {getFinalKelurahan() || "-"}
               </span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-500 uppercase font-bold tracking-wider text-[10px]">Kecamatan:</span>
-              <span className="font-mono font-bold text-slate-900 bg-white border border-slate-200 rounded px-2 py-0.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-slate-700 md:text-slate-500 uppercase font-bold tracking-wider text-[11px] md:text-[10px]">Kecamatan:</span>
+              <span className="font-mono font-bold text-slate-900 bg-white border border-slate-200 rounded px-2 py-0.5 break-words">
                 {getFinalKecamatan() || "-"}
               </span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-500 uppercase font-bold tracking-wider text-[10px]">Kab/Kota:</span>
-              <span className="font-mono font-bold text-slate-900 bg-white border border-slate-200 rounded px-2 py-0.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-slate-700 md:text-slate-500 uppercase font-bold tracking-wider text-[11px] md:text-[10px]">Kab/Kota:</span>
+              <span className="font-mono font-bold text-slate-900 bg-white border border-slate-200 rounded px-2 py-0.5 break-words">
                 {getFinalKabKota() || "-"}
               </span>
             </div>
@@ -605,8 +605,8 @@ export const FormSteps: React.FC<FormStepsProps> = ({
 
       {/* STEP 2 */}
       {step === 2 && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="space-y-4 md:space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5">
             <div className="md:col-span-1">
               <FormInput
                 label="Spesies HPR"
@@ -654,13 +654,14 @@ export const FormSteps: React.FC<FormStepsProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <div className="flex gap-2">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5">
+            <div className="flex flex-col md:flex-row gap-4 md:gap-2">
               <div className="flex-1">
                 <FormInput
                   label="Umur"
                   k="umurHewan"
-                  type="number"
+                  type="tel"
+                  inputMode="numeric"
                   placeholder="3"
                   formData={formData}
                   errors={errors}
@@ -668,7 +669,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   showAsterisk={showAsterisk}
                 />
               </div>
-              <div className="w-[110px]">
+              <div className="w-full md:w-[110px]">
                 <FormInput
                   label="Satuan"
                   k="satuanUmur"
@@ -745,12 +746,23 @@ export const FormSteps: React.FC<FormStepsProps> = ({
             />
           </div>
 
-          <div className="rounded-xl border border-slate-200 p-5 bg-slate-50/80">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
-              <h4 className="text-xs font-bold uppercase tracking-widest text-slate-800 flex items-center gap-2">
-                <Users size={15} className="text-blue-600" /> Data Pemilik HPR
+          <div className="rounded-xl border border-slate-200 p-4 md:p-5 bg-slate-50/80">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+              <h4 className="ghpr-section-title text-[17px] md:text-xs font-bold md:uppercase md:tracking-widest text-slate-900 md:text-slate-800 flex items-center gap-2">
+                <Users size={16} className="text-blue-600 shrink-0" /> Data Pemilik HPR
               </h4>
-              <label className="inline-flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-lg border border-blue-200 hover:border-blue-300 hover:bg-blue-50/50 transition select-none shadow-2xs">
+              <label
+                className={`inline-flex items-center gap-2.5 cursor-pointer px-3.5 md:px-3 py-2.5 md:py-1.5 min-h-[48px] md:min-h-0 w-full md:w-auto rounded-[10px] md:rounded-lg border-2 md:border transition select-none shadow-2xs ${
+                  Boolean(
+                    formData.pemilikHewan &&
+                    formData.namaKorban &&
+                    formData.pemilikHewan.trim() === formData.namaKorban.trim() &&
+                    (formData.alamatKorban ? formData.alamatPemilik.trim() === formData.alamatKorban.trim() : true)
+                  )
+                    ? "bg-blue-50 border-blue-600 md:border-blue-400"
+                    : "bg-white border-blue-200 hover:border-blue-300 hover:bg-blue-50/50"
+                }`}
+              >
                 <input
                   type="checkbox"
                   id="checkbox-pemilik-sama-korban"
@@ -772,14 +784,14 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       updateField("kontakPemilik", "");
                     }
                   }}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                  className="rounded border-slate-400 md:border-slate-300 text-blue-600 accent-blue-600 focus:ring-blue-500 w-[22px] h-[22px] md:w-4 md:h-4 shrink-0 cursor-pointer"
                 />
-                <span className="text-xs font-semibold text-blue-900">
+                <span className="text-[15px] md:text-xs font-semibold text-blue-950 md:text-blue-900 leading-snug">
                   Data Pemilik HPR sama dengan Data Korban
                 </span>
               </label>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5">
               <FormInput
                 label="Nama Pemilik"
                 k="pemilikHewan"
@@ -801,6 +813,8 @@ export const FormSteps: React.FC<FormStepsProps> = ({
               <FormInput
                 label="Kontak Pemilik"
                 k="kontakPemilik"
+                type="tel"
+                inputMode="numeric"
                 placeholder="HP/WA"
                 formData={formData}
                 errors={errors}
@@ -838,13 +852,24 @@ export const FormSteps: React.FC<FormStepsProps> = ({
 
       {/* STEP 3 */}
       {step === 3 && (
-        <div className="space-y-6">
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
-              <h4 className="text-xs font-bold uppercase tracking-widest text-slate-800 flex items-center gap-2">
-                <User size={15} className="text-blue-600" /> Identitas Korban Gigitan
+        <div className="space-y-4 md:space-y-6">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 md:p-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+              <h4 className="ghpr-section-title text-[17px] md:text-xs font-bold md:uppercase md:tracking-widest text-slate-900 md:text-slate-800 flex items-center gap-2">
+                <User size={16} className="text-blue-600 shrink-0" /> Identitas Korban Gigitan
               </h4>
-              <label className="inline-flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-lg border border-blue-200 hover:border-blue-300 hover:bg-blue-50/50 transition select-none shadow-2xs">
+              <label
+                className={`inline-flex items-center gap-2.5 cursor-pointer px-3.5 md:px-3 py-2.5 md:py-1.5 min-h-[48px] md:min-h-0 w-full md:w-auto rounded-[10px] md:rounded-lg border-2 md:border transition select-none shadow-2xs ${
+                  Boolean(
+                    formData.namaKorban &&
+                    formData.pemilikHewan &&
+                    formData.namaKorban.trim() === formData.pemilikHewan.trim() &&
+                    (formData.alamatPemilik ? formData.alamatKorban.trim() === formData.alamatPemilik.trim() : true)
+                  )
+                    ? "bg-blue-50 border-blue-600 md:border-blue-400"
+                    : "bg-white border-blue-200 hover:border-blue-300 hover:bg-blue-50/50"
+                }`}
+              >
                 <input
                   type="checkbox"
                   id="checkbox-korban-sama-pemilik"
@@ -862,14 +887,14 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       updateField("noHpKorban", formData.kontakPemilik || "");
                     }
                   }}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                  className="rounded border-slate-400 md:border-slate-300 text-blue-600 accent-blue-600 focus:ring-blue-500 w-[22px] h-[22px] md:w-4 md:h-4 shrink-0 cursor-pointer"
                 />
-                <span className="text-xs font-semibold text-blue-900">
+                <span className="text-[15px] md:text-xs font-semibold text-blue-950 md:text-blue-900 leading-snug">
                   Data Korban sama dengan Data Pemilik HPR
                 </span>
               </label>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5">
               <div className="md:col-span-2">
                 <FormInput
                   label="Nama Korban"
@@ -885,7 +910,8 @@ export const FormSteps: React.FC<FormStepsProps> = ({
               <FormInput
                 label="Umur Korban"
                 k="umurKorban"
-                type="number"
+                type="tel"
+                inputMode="numeric"
                 placeholder="Tahun"
                 required
                 formData={formData}
@@ -894,7 +920,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                 showAsterisk={showAsterisk}
               />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-5 mt-5">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 md:gap-5 mt-4 md:mt-5">
               <div className="md:col-span-2">
                 <FormInput
                   label="Alamat Korban"
@@ -911,6 +937,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                 label="No. HP / WhatsApp Korban"
                 k="noHpKorban"
                 type="tel"
+                inputMode="numeric"
                 placeholder="081234567890"
                 formData={formData}
                 errors={errors}
@@ -949,22 +976,22 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                     updateField("kabupatenKotaDomisili", kab);
                     updateField("provinsiDomisili", prov);
                   }}
-                  className="px-3 py-1 text-[11px] font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition"
+                  className="min-h-[48px] md:min-h-0 w-full md:w-auto px-4 md:px-3 py-2.5 md:py-1 text-[14px] md:text-[11px] font-semibold rounded-[10px] md:rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition cursor-pointer"
                 >
                   Salin dari Lokasi Kejadian (Kel. {formData.kelurahan || "Sananwetan"})
                 </button>
               </div>
-              <p className="text-[11px] text-blue-700 mb-4 leading-relaxed">
+              <p className="text-[13px] md:text-[11px] text-blue-900 md:text-blue-700 mb-4 leading-relaxed">
                 Penting: Petugas surveilans kelurahan akan memantau pasien berdasarkan <b>Kelurahan Domisili Korban</b> ini (bukan dari lokasi kejadian).
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {/* Kelurahan Domisili */}
-                <div className="flex flex-col gap-1.5 min-w-0">
-                  <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+                <div className="flex flex-col gap-1.5 min-w-0" data-error={errors.kelurahanDomisili ? "true" : undefined}>
+                  <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
                     <span>Kelurahan Domisili</span>
                     {showAsterisk && (
-                      <span className="text-rose-500 font-bold ml-0.5 text-sm leading-none">*</span>
+                      <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-base md:text-sm leading-none">*</span>
                     )}
                   </label>
                   <div className="relative">
@@ -973,8 +1000,8 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       value={formData.kelurahanDomisili || ""}
                       onChange={(e) => updateField("kelurahanDomisili", e.target.value)}
                       placeholder="Pilih kelurahan domisili korban..."
-                      className={`w-full rounded-lg border bg-white px-3.5 py-2.5 pr-9 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
-                        errors.kelurahanDomisili ? "border-rose-300 bg-rose-50/40" : "border-slate-200"
+                      className={`w-full rounded-[10px] md:rounded-lg border bg-white px-3 md:px-3.5 py-3 md:py-2.5 pr-9 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 ${
+                        errors.kelurahanDomisili ? "border-red-500 md:border-rose-300 bg-rose-50/40" : "border-slate-300 md:border-slate-200"
                       }`}
                     />
                     <datalist id="kelurahan-domisili-datalist">
@@ -983,13 +1010,13 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       ))}
                       <option value="Lainnya" />
                     </datalist>
-                    <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
-                      <ChevronRight className="rotate-90" size={14} />
+                    <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 md:text-slate-400">
+                      <ChevronRight className="rotate-90" size={16} />
                     </div>
                   </div>
                   {errors.kelurahanDomisili && (
-                    <span className="text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
-                      <TriangleAlert size={12} />
+                    <span className="ghpr-field-error text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
+                      <TriangleAlert size={14} className="shrink-0" />
                       {errors.kelurahanDomisili}
                     </span>
                   )}
@@ -998,14 +1025,14 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       value={formData.kelurahanDomisiliCustom || ""}
                       onChange={(e) => updateField("kelurahanDomisiliCustom", e.target.value)}
                       placeholder="Ketik kelurahan/desa domisili luar..."
-                      className="mt-2 w-full rounded-lg border border-blue-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-blue-500/20"
+                      className="mt-2 w-full rounded-[10px] md:rounded-lg border border-blue-300 bg-white px-3 py-3 md:py-2 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none focus:ring-2 focus:ring-blue-500/20"
                     />
                   )}
                 </div>
 
                 {/* Kecamatan Domisili */}
                 <div className="flex flex-col gap-1.5 min-w-0">
-                  <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+                  <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
                     <span>Kecamatan Domisili</span>
                   </label>
                   <input
@@ -1013,7 +1040,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                     value={formData.kecamatanDomisili || ""}
                     onChange={(e) => updateField("kecamatanDomisili", e.target.value)}
                     placeholder="Kecamatan domisili korban..."
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                    className="w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                   />
                   <datalist id="kecamatan-domisili-datalist">
                     <option value="Sananwetan" />
@@ -1028,14 +1055,14 @@ export const FormSteps: React.FC<FormStepsProps> = ({
 
                 {/* Kab/Kota Domisili */}
                 <div className="flex flex-col gap-1.5 min-w-0">
-                  <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
+                  <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
                     <span>Kab / Kota Domisili</span>
                   </label>
                   <input
                     value={formData.kabupatenKotaDomisili || ""}
                     onChange={(e) => updateField("kabupatenKotaDomisili", e.target.value)}
                     placeholder="Kota Blitar / Kab. Blitar..."
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                    className="w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                   />
                 </div>
               </div>
@@ -1066,29 +1093,29 @@ export const FormSteps: React.FC<FormStepsProps> = ({
           </div>
 
           {/* Kunjungan Fasilitas Kesehatan (Faskes) */}
-          <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-4 sm:p-5 shadow-2xs">
-            <h4 className="text-xs font-bold text-blue-950 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-              <Building2 size={15} className="text-blue-600" />
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-4 md:p-5 shadow-2xs">
+            <h4 className="ghpr-section-title text-[17px] md:text-xs font-bold text-blue-950 md:uppercase md:tracking-wider mb-3 flex items-center gap-1.5">
+              <Building2 size={16} className="text-blue-600 shrink-0" />
               <span>Kunjungan Fasilitas Kesehatan (Faskes)</span>
             </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5 min-w-0">
-                <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
-                  <Calendar size={13} className="text-blue-600" />
+                <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
+                  <Calendar size={14} className="text-blue-600 shrink-0" />
                   <span>Tanggal Berkunjung ke Faskes</span>
                 </label>
                 <input
                   type="date"
                   value={formData.tanggalBerkunjungFaskes || ""}
                   onChange={(e) => updateField("tanggalBerkunjungFaskes", e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                  className="w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                 />
-                <p className="text-[11px] text-slate-500">Tanggal korban pertama kali datang berobat ke faskes.</p>
+                <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">Tanggal korban pertama kali datang berobat ke faskes.</p>
               </div>
 
               <div className="flex flex-col gap-1.5 min-w-0">
-                <label className="text-xs font-bold tracking-wider text-slate-700 uppercase flex items-center gap-1">
-                  <Building2 size={13} className="text-blue-600" />
+                <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
+                  <Building2 size={14} className="text-blue-600 shrink-0" />
                   <span>Nama Fasilitas Kesehatan (Faskes)</span>
                 </label>
                 <div className="relative">
@@ -1117,7 +1144,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                         updateField("sumberLaporan", val);
                       }
                     }}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                    className="w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                   >
                     <option value="">-- Pilih Fasilitas Kesehatan --</option>
                     <option value="RSUD Mardi Waluyo">RSUD Mardi Waluyo (Rabies Center)</option>
@@ -1151,10 +1178,10 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       updateField("sumberLaporan", val);
                     }}
                     placeholder="Ketik nama fasilitas kesehatan / sumber laporan..."
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-800 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                    className="mt-1 w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                   />
                 )}
-                <p className="text-[11px] text-slate-500">Puskesmas, RS, atau Klinik tempat korban berobat (sinkron dengan Sumber Laporan).</p>
+                <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">Puskesmas, RS, atau Klinik tempat korban berobat (sinkron dengan Sumber Laporan).</p>
               </div>
             </div>
           </div>
@@ -1237,13 +1264,13 @@ export const FormSteps: React.FC<FormStepsProps> = ({
 
       {/* STEP 4 */}
       {step === 4 && (
-        <div className="space-y-6">
+        <div className="space-y-4 md:space-y-6">
           {/* BANNER STATUS GOOGLE SHEETS & ENDPOINT (KHUSUS MODE ADMIN) */}
           {isAdminMode && (
             <div className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50/90 to-teal-50/70 p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-900">
-                  <Database size={15} className="text-emerald-600" />
+                  <Database size={15} className="text-emerald-600 shrink-0" />
                   Target Spreadsheet Google Sheets (Surveilans PE GHPR)
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
@@ -1251,15 +1278,15 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3 flex-wrap pt-1 text-xs">
-                <div className="text-slate-700">
-                  ID Dokumen: <b className="font-mono bg-white px-2 py-0.5 rounded border border-emerald-200 text-emerald-800">1jRDFTZWEFTlNSVSP73LI_JGRrRlWyWsXeKrgEiAsBrg</b>
+                <div className="text-slate-700 min-w-0 max-w-full">
+                  ID Dokumen: <b className="font-mono bg-white px-2 py-0.5 rounded border border-emerald-200 text-emerald-800 break-all inline-block max-w-full">1jRDFTZWEFTlNSVSP73LI_JGRrRlWyWsXeKrgEiAsBrg</b>
                 </div>
                 <div className="flex items-center gap-2">
                   <a
                     href="https://docs.google.com/spreadsheets/d/1jRDFTZWEFTlNSVSP73LI_JGRrRlWyWsXeKrgEiAsBrg/edit"
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition"
+                    className="inline-flex items-center gap-1.5 min-h-[48px] md:min-h-0 px-3.5 md:px-3 py-2 md:py-1.5 rounded-[10px] md:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition"
                   >
                     <FileSpreadsheet size={14} /> Buka Google Sheets <ExternalLink size={12} />
                   </a>
@@ -1328,11 +1355,11 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   <button
                     type="button"
                     onClick={() => updateField("fotoDokumentasi", "")}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-100 transition"
+                    className="inline-flex items-center gap-1.5 min-h-[48px] md:min-h-0 px-4 md:px-3 py-2 md:py-1.5 rounded-[10px] md:rounded-md bg-rose-50 border border-rose-200 text-rose-700 md:text-rose-600 text-sm md:text-xs font-bold hover:bg-rose-100 transition cursor-pointer"
                   >
-                    <Trash2 size={14} /> Hapus Foto
+                    <Trash2 size={15} /> Hapus Foto
                   </button>
-                  <span className="text-[11px] text-emerald-600 font-medium">✓ Foto terlampir</span>
+                  <span className="text-[12px] md:text-[11px] text-emerald-700 md:text-emerald-600 font-medium">✓ Foto terlampir</span>
                 </div>
               </div>
             ) : (
@@ -1357,22 +1384,22 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                 />
                 <label
                   htmlFor="foto-dokumentasi-input"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold shadow-sm cursor-pointer transition"
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] md:min-h-0 w-full md:w-auto px-4 py-2.5 md:py-2 rounded-[10px] md:rounded-lg bg-white border border-slate-300 text-slate-900 md:text-slate-700 hover:bg-slate-50 text-sm md:text-xs font-bold shadow-sm cursor-pointer transition"
                 >
-                  <Upload size={15} className="text-blue-600" /> Pilih / Ambil Foto Dokumentasi
+                  <Upload size={16} className="text-blue-600" /> Pilih / Ambil Foto Dokumentasi
                 </label>
-                <p className="text-[10.5px] text-slate-400 mt-2">
+                <p className="text-[12px] md:text-[10.5px] text-slate-600 md:text-slate-400 mt-2">
                   Format gambar PNG, JPG, JPEG (Opsional, tidak wajib diisi)
                 </p>
               </div>
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-200 p-5 bg-white">
-            <h4 className="text-xs font-bold uppercase tracking-widest text-slate-800 mb-4">
+          <div className="rounded-xl border border-slate-200 p-4 md:p-5 bg-white">
+            <h4 className="ghpr-section-title text-[17px] md:text-xs font-bold md:uppercase md:tracking-widest text-slate-900 md:text-slate-800 mb-4">
               Tim Penyelidik
             </h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5">
               <FormInput
                 label="Ketua Tim"
                 k="timKetua"
@@ -1394,7 +1421,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                 showAsterisk={showAsterisk}
               />
             </div>
-            <div className="mt-5">
+            <div className="mt-4 md:mt-5">
               <FormInput
                 label="Anggota Tim (pisahkan dengan koma atau baris baru)"
                 k="timAnggota"
@@ -1408,21 +1435,21 @@ export const FormSteps: React.FC<FormStepsProps> = ({
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#0F172A] text-white p-5 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <h4 className="text-xs font-bold uppercase tracking-widest text-slate-300 flex items-center gap-2">
-                <FileText size={15} className="text-blue-400" /> Pelaksana / Penanggung Jawab Form
+          <div className="rounded-xl bg-[#0F172A] text-white p-4 md:p-5 shadow-sm">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 mb-4">
+              <h4 className="ghpr-section-title text-[17px] md:text-xs font-bold md:uppercase md:tracking-widest text-white md:text-slate-300 flex items-center gap-2">
+                <FileText size={16} className="text-blue-400 shrink-0" /> Pelaksana / Penanggung Jawab Form
               </h4>
               {activeUser && (
-                <span className="text-[11px] font-medium text-emerald-300 bg-emerald-950/60 border border-emerald-800/40 px-2.5 py-1 rounded-full flex items-center gap-1.5">
-                  <UserCheck size={12} className="text-emerald-400" /> Petugas Aktif: {activeUser.nama}
+                <span className="text-[11px] font-medium text-emerald-300 bg-emerald-950/60 border border-emerald-800/40 px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 self-start md:self-auto">
+                  <UserCheck size={12} className="text-emerald-400 shrink-0" /> Petugas Aktif: {activeUser.nama}
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5 mb-5">
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-[14px] md:text-[11px] font-bold uppercase tracking-wider text-slate-200 md:text-slate-400 flex items-center gap-1">
                     <span>Nama Pelaksana</span>
                   </label>
                   <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded border border-emerald-400/20 flex items-center gap-1">
@@ -1433,18 +1460,18 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   <input
                     value={DEFAULT_PELAKSANA_NAMA}
                     readOnly
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 pr-9 text-sm text-emerald-300 font-semibold cursor-not-allowed outline-none shadow-inner"
+                    className="w-full rounded-[10px] md:rounded-lg border border-slate-700 bg-slate-900/90 px-3 md:px-3.5 py-3 md:py-2.5 pr-9 text-[16px] md:text-sm text-emerald-300 font-semibold min-h-[48px] md:min-h-0 cursor-not-allowed outline-none shadow-inner"
                   />
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 md:text-slate-500">
                     <Lock size={14} />
                   </div>
                 </div>
-                <p className="text-[10.5px] text-slate-400">Penanggung Jawab Form: {DEFAULT_PELAKSANA_NAMA}</p>
+                <p className="text-[12px] md:text-[10.5px] text-slate-300 md:text-slate-400">Penanggung Jawab Form: {DEFAULT_PELAKSANA_NAMA}</p>
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-[14px] md:text-[11px] font-bold uppercase tracking-wider text-slate-200 md:text-slate-400 flex items-center gap-1">
                     <span>NIP / NIK Pelaksana</span>
                   </label>
                   <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded border border-emerald-400/20 flex items-center gap-1">
@@ -1455,13 +1482,13 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   <input
                     value={DEFAULT_PELAKSANA_NIP}
                     readOnly
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 pr-9 text-sm text-emerald-300 font-semibold cursor-not-allowed outline-none shadow-inner"
+                    className="w-full rounded-[10px] md:rounded-lg border border-slate-700 bg-slate-900/90 px-3 md:px-3.5 py-3 md:py-2.5 pr-9 text-[16px] md:text-sm text-emerald-300 font-semibold min-h-[48px] md:min-h-0 cursor-not-allowed outline-none shadow-inner"
                   />
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 md:text-slate-500">
                     <Lock size={14} />
                   </div>
                 </div>
-                <p className="text-[10.5px] text-slate-400">NIP Resmi: {DEFAULT_PELAKSANA_NIP}</p>
+                <p className="text-[12px] md:text-[10.5px] text-slate-300 md:text-slate-400">NIP Resmi: {DEFAULT_PELAKSANA_NIP}</p>
               </div>
             </div>
 

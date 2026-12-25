@@ -141,13 +141,13 @@ export const Header: React.FC<HeaderProps & {
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm print:hidden">
       {/* Active Edit Mode Banner */}
       {editingCaseId && (
-        <div className="bg-amber-600 text-white px-6 py-2 text-xs font-semibold flex items-center justify-between border-b border-amber-700 shadow-xs">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="h-2 w-2 rounded-full bg-white animate-ping" />
-            <span className="font-bold uppercase tracking-wider text-[11px] bg-amber-800 px-2 py-0.5 rounded text-amber-100">
-              Mode Perbaikan / Edit Laporan Aktif
+        <div className="bg-amber-600 text-white px-4 md:px-6 py-1.5 md:py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 border-b border-amber-700 shadow-xs">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <span className="h-2 w-2 rounded-full bg-white animate-ping shrink-0" />
+            <span className="font-bold uppercase tracking-wider text-[10px] md:text-[11px] bg-amber-800 px-2 py-0.5 rounded text-amber-100">
+              Mode Edit Aktif
             </span>
-            <span className="font-mono text-white bg-amber-700 px-2 py-0.5 rounded font-bold">
+            <span className="font-mono text-white bg-amber-700 px-2 py-0.5 rounded font-bold break-all">
               {editingCaseId}
             </span>
             <span className="text-amber-100 hidden md:inline">
@@ -157,17 +157,17 @@ export const Header: React.FC<HeaderProps & {
           <button
             type="button"
             onClick={onCancelEdit}
-            className="text-[11px] font-bold text-amber-900 bg-white hover:bg-amber-100 px-3 py-1 rounded-lg transition shadow-xs cursor-pointer"
+            className="text-[11px] font-bold text-amber-900 bg-white hover:bg-amber-100 px-3 py-1 rounded-lg transition shadow-xs cursor-pointer shrink-0"
           >
-            Batal Edit / Buat Laporan Baru
+            Batal Edit
           </button>
         </div>
       )}
 
       {/* Admin Mode Ribbon if active */}
       {isAdminMode && !editingCaseId && (
-        <div className="bg-slate-900 text-slate-200 px-4 sm:px-6 py-1.5 text-xs font-semibold flex items-center justify-between border-b border-slate-800 flex-wrap gap-2">
-          <div className="flex items-center gap-2 flex-wrap">
+        <div className="bg-slate-900 text-slate-200 px-4 md:px-6 py-1.5 text-xs font-semibold flex items-center justify-between gap-2 border-b border-slate-800 overflow-x-auto no-scrollbar md:overflow-visible md:flex-wrap">
+          <div className="flex items-center gap-2 flex-nowrap md:flex-wrap shrink-0">
             <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
             <span className="text-amber-300 font-bold uppercase tracking-wider text-[11px]">
               Mode Admin / Pengembang Aktif
@@ -217,9 +217,9 @@ export const Header: React.FC<HeaderProps & {
         </div>
       )}
 
-      <div className="mx-auto max-w-[1200px] px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-full overflow-hidden border-2 border-slate-200 bg-white flex items-center justify-center shadow-xs shrink-0 p-0.5 transition-transform hover:scale-105">
+      <div className="mx-auto max-w-[1200px] px-4 md:px-6 py-2 md:py-3 flex items-center justify-between gap-2.5 md:gap-3">
+        <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
+          <div className="h-9 w-9 md:h-11 md:w-11 rounded-full overflow-hidden border-2 border-slate-200 bg-white flex items-center justify-center shadow-xs shrink-0 p-0.5 transition-transform hover:scale-105">
             <img
               src={PUSKESMAS_LOGO_URL}
               alt="Logo UPT Puskesmas Sananwetan Kota Blitar"
@@ -229,8 +229,8 @@ export const Header: React.FC<HeaderProps & {
           </div>
           <div className="leading-tight min-w-0 flex flex-col justify-center">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-sm sm:text-base md:text-lg font-black text-slate-900 tracking-tight uppercase truncate">
-                <span className="text-blue-700 font-black mr-1.5">PE GHPR</span>
+              <h1 className="text-[13px] leading-snug line-clamp-2 md:line-clamp-none md:text-base lg:text-lg font-black text-slate-900 tracking-tight uppercase md:truncate">
+                <span className="text-blue-700 font-black mr-1">PE GHPR</span>
                 <span>UPT PUSKESMAS SANANWETAN</span>
               </h1>
               {lastSavedTime && (
@@ -304,7 +304,7 @@ export const Header: React.FC<HeaderProps & {
                 window.triggerPWAInstallPrompt();
               }
             }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition shadow-2xs cursor-pointer"
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition shadow-2xs cursor-pointer"
             title="Pasang aplikasi ke Layar Utama (Layar Penuh Standalone tanpa bar browser)"
           >
             <Download size={14} className="text-sky-600" />
@@ -366,11 +366,12 @@ export const Header: React.FC<HeaderProps & {
                 id="btn-header-login"
                 type="button"
                 onClick={onOpenLogin}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white px-3 sm:px-3.5 py-1.5 text-xs font-bold transition shadow-xs cursor-pointer ring-2 ring-blue-500/20"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white px-2.5 md:px-3.5 py-1.5 text-[11px] md:text-xs font-bold transition shadow-xs cursor-pointer ring-2 ring-blue-500/20 whitespace-nowrap"
                 title="Masuk ke Akun Petugas Puskesmas / Admin"
               >
                 <LogIn size={14} />
-                <span>Masuk Petugas</span>
+                <span className="hidden md:inline">Masuk Petugas</span>
+                <span className="md:hidden">Masuk</span>
               </button>
             )
           )}
@@ -399,7 +400,7 @@ export const Header: React.FC<HeaderProps & {
                 id="btn-admin-login-settings"
                 type="button"
                 onClick={handleOpenAccountSettings}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 active:scale-[0.98] px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 active:scale-[0.98] px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
                 title="Buka panel untuk melihat & mengedit username, password, dan akun petugas"
               >
                 <KeyRound size={14} className="text-indigo-700" />
@@ -410,7 +411,7 @@ export const Header: React.FC<HeaderProps & {
                 id="btn-toggle-google-sheets-config"
                 type="button"
                 onClick={handleOpenSheetsSettings}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 active:scale-[0.98] px-2.5 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 active:scale-[0.98] px-2.5 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
                 title="Pengaturan Google Sheets & Web App Endpoint"
               >
                 <FileSpreadsheet size={14} className="text-emerald-700" />
@@ -421,7 +422,7 @@ export const Header: React.FC<HeaderProps & {
                 id="btn-toggle-github-sync"
                 type="button"
                 onClick={handleOpenGitHubSettings}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-white active:scale-[0.98] px-2.5 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-white active:scale-[0.98] px-2.5 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
                 title="Sinkronisasi & Link Repositori GitHub"
               >
                 <Github size={14} className="text-white" />
@@ -432,7 +433,7 @@ export const Header: React.FC<HeaderProps & {
                 id="btn-admin-search-cases"
                 type="button"
                 onClick={onOpenSearchModal}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 hover:bg-blue-100 active:scale-[0.98] px-2.5 py-1.5 text-xs font-bold text-blue-800 transition shadow-2xs cursor-pointer"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 hover:bg-blue-100 active:scale-[0.98] px-2.5 py-1.5 text-xs font-bold text-blue-800 transition shadow-2xs cursor-pointer"
                 title="Cari dan edit laporan kasus PE GHPR yang sudah tersimpan"
               >
                 <Search size={13} className="text-blue-600" />
@@ -443,7 +444,7 @@ export const Header: React.FC<HeaderProps & {
                 id="btn-preview-json"
                 type="button"
                 onClick={() => setShowJsonModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:scale-[0.98] px-2.5 py-1.5 text-xs font-bold text-slate-800 transition shadow-2xs cursor-pointer"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:scale-[0.98] px-2.5 py-1.5 text-xs font-bold text-slate-800 transition shadow-2xs cursor-pointer"
                 title="Lihat struktur data JSON"
               >
                 <Eye size={13} className="text-slate-600" />
