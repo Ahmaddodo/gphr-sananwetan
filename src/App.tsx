@@ -29,6 +29,12 @@ import { Header } from "./components/Header";
 import { StepTracker, stepsList } from "./components/StepTracker";
 import { SidebarSummary } from "./components/SidebarSummary";
 import { FormSteps } from "./components/FormSteps";
+import { AccordionProgressBar } from "./components/AccordionProgressBar";
+import {
+  ACCORDION_SECTIONS,
+  getAllSectionStatuses,
+  getFirstErrorSection
+} from "./components/accordionSections";
 import { JsonModal } from "./components/JsonModal";
 import { PrintPDFModal } from "./components/PrintPDFModal";
 import { ResetConfirmModal } from "./components/ResetConfirmModal";
@@ -174,6 +180,11 @@ export default function App() {
     }
     return 1;
   });
+
+  // State Accordion 7 Bagian (saat pertama dibuka hanya Bagian 1 yang terbuka)
+  const [activeSection, setActiveSection] = useState<number | null>(1);
+  const [headerHeight, setHeaderHeight] = useState<number>(64);
+  const [progressBarHeight, setProgressBarHeight] = useState<number>(52);
 
   const [formData, setFormData] = useState<FormGHPRData>(() => {
     try {
@@ -780,6 +791,7 @@ export default function App() {
       localStorage.setItem(STORAGE_KEY_EDITING_ID, patient.id_kasus);
     } catch (e) {}
     setStep(1);
+    setActiveSection(1);
     setSubmittedData(null);
     setSubmitError("");
     setResetSuccessMessage(
@@ -982,6 +994,7 @@ export default function App() {
       localStorage.setItem(STORAGE_KEY_EDITING_ID, caseItem.id_kasus);
     } catch (e) {}
     setStep(1);
+    setActiveSection(1);
     setSubmittedData(null);
     setSubmitError("");
     setResetSuccessMessage(
@@ -1012,6 +1025,7 @@ export default function App() {
     setFormData(resetState);
     setEditingCaseId(null);
     setStep(1);
+    setActiveSection(1);
     setLastSavedTime(null);
     setErrors({});
     setSubmittedData(null);
@@ -1035,13 +1049,28 @@ export default function App() {
       ...(field === "kondisiKorban" ? { kondisiUmumKorban: value } : {}),
       ...(field === "kondisiUmumKorban" ? { kondisiKorban: value } : {})
     }));
-    if (errors[field]) {
-      setErrors((prev) => {
-        const next = { ...prev };
-        delete next[field];
-        return next;
-      });
-    }
+    setErrors((prev) => {
+      if (
+        !prev[field] &&
+        !(field === "kelurahan" && prev.kelurahanCustom) &&
+        !(field === "kecamatan" && prev.kecamatanCustom) &&
+        !(field === "kabupatenKota" && prev.kabupatenKotaCustom) &&
+        !(field === "spesiesHPR" && prev.spesiesLain) &&
+        !(field === "riwayatVaksin" && prev.tanggalVaksin) &&
+        !(field === "tanggalKejadian" && prev.waktuKejadian)
+      ) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[field];
+      if (field === "kelurahan" && !isOther(value)) delete next.kelurahanCustom;
+      if (field === "kecamatan" && !isOther(value)) delete next.kecamatanCustom;
+      if (field === "kabupatenKota" && !isOther(value)) delete next.kabupatenKotaCustom;
+      if (field === "spesiesHPR" && value !== "Lainnya") delete next.spesiesLain;
+      if (field === "riwayatVaksin" && value !== "Ya") delete next.tanggalVaksin;
+      if (field === "tanggalKejadian") delete next.waktuKejadian;
+      return next;
+    });
   };
 
   const isOther = (val?: string) => {
@@ -1141,13 +1170,155 @@ export default function App() {
     return Object.keys(errs).length === 0;
   };
 
+  const collectAllValidationErrors = (): FormErrors => {
+    // Jika mode fleksibel aktif (untuk admin input pasien baru), seluruh pertanyaan boleh dikosongi tanpa tanda bintang!
+    if (isFlexibleMode && !editingCaseId) {
+      return {};
+    }
+
+    const errs: FormErrors = {};
+
+    // Aturan validasi sama persis dengan validateStep(1..4), dikumpulkan sekaligus agar semua bagian bermasalah terdeteksi
+    if (!formData.waktuKejadian?.trim()) errs.waktuKejadian = "Wajib diisi";
+    if (!formData.sumberInfo?.trim()) errs.sumberInfo = "Wajib diisi";
+    if (!formData.alamatKejadian?.trim()) errs.alamatKejadian = "Wajib diisi";
+
+    const kel = getFinalKelurahan();
+    if (!formData.kelurahan?.trim()) {
+      errs.kelurahan = "Wajib diisi";
+    } else if (isOther(formData.kelurahan) && !kel) {
+      errs.kelurahanCustom = "Wajib ketik kelurahan manual";
+    }
+
+    const kec = getFinalKecamatan();
+    if (!formData.kecamatan?.trim()) {
+      errs.kecamatan = "Wajib diisi";
+    } else if (isOther(formData.kecamatan) && !kec) {
+      errs.kecamatanCustom = "Wajib ketik kecamatan manual";
+    }
+
+    const kab = getFinalKabKota();
+    if (!formData.kabupatenKota?.trim()) {
+      errs.kabupatenKota = "Wajib diisi";
+    } else if (isOther(formData.kabupatenKota) && !kab) {
+      errs.kabupatenKotaCustom = "Wajib ketik kab/kota manual";
+    }
+
+    if (!formData.provinsi?.trim()) errs.provinsi = "Wajib diisi";
+    if (!formData.kronologi?.trim()) errs.kronologi = "Wajib diisi kronologi";
+
+    if (!formData.spesiesHPR?.trim()) errs.spesiesHPR = "Wajib pilih spesies";
+    if (formData.spesiesHPR === "Lainnya" && !formData.spesiesLain?.trim()) errs.spesiesLain = "Wajib sebutkan spesies";
+    if (!formData.jkHewan?.trim()) errs.jkHewan = "Wajib pilih jenis kelamin";
+    if (!formData.metodePelihara?.trim()) errs.metodePelihara = "Wajib pilih metode pemeliharaan";
+    if (!formData.kondisiHewan?.trim()) errs.kondisiHewan = "Wajib pilih kondisi hewan";
+    if (!formData.riwayatVaksin?.trim()) errs.riwayatVaksin = "Wajib pilih riwayat vaksin";
+    if (formData.riwayatVaksin === "Ya" && !formData.tanggalVaksin?.trim()) errs.tanggalVaksin = "Wajib isi tanggal vaksin";
+
+    if (!formData.namaKorban?.trim()) errs.namaKorban = "Wajib isi nama korban";
+    if (!formData.umurKorban?.toString().trim()) errs.umurKorban = "Wajib isi umur korban";
+    if (!formData.alamatKorban?.trim()) errs.alamatKorban = "Wajib isi alamat korban";
+    if (!formData.jkKorban?.trim()) errs.jkKorban = "Wajib pilih jenis kelamin korban";
+    if (!formData.kondisiLuka?.trim()) errs.kondisiLuka = "Wajib pilih kondisi luka";
+    if (!formData.tindakanHPR?.trim()) errs.tindakanHPR = "Wajib isi tindakan terhadap HPR";
+    if (!formData.tindakanKasus?.trim()) errs.tindakanKasus = "Wajib isi tindakan terhadap kasus";
+
+    if (!formData.rekomendasi?.trim()) errs.rekomendasi = "Wajib isi rekomendasi tindak lanjut";
+    if (!formData.timKetua?.trim()) errs.timKetua = "Wajib isi ketua tim";
+    if (!formData.tanggalPelaksanaan?.trim()) errs.tanggalPelaksanaan = "Wajib isi tanggal pelaksanaan";
+    if (!formData.pelaksanaNama?.trim()) errs.pelaksanaNama = "Wajib isi nama pelaksana";
+    if (!formData.pelaksanaNIP?.trim()) errs.pelaksanaNIP = "Wajib isi NIP pelaksana";
+
+    return errs;
+  };
+
+  // Hitung status live setiap bagian accordion (Belum diisi / Sebagian / Lengkap)
+  const sectionStatuses = useMemo(
+    () => getAllSectionStatuses(formData, isOther),
+    [formData]
+  );
+
+  const completedSectionCount = useMemo(
+    () => ACCORDION_SECTIONS.filter((sec) => sectionStatuses[sec.id] === "complete").length,
+    [sectionStatuses]
+  );
+
+  // Ukur tinggi header & progress bar sticky agar scroll accordion tidak tertutup
+  useEffect(() => {
+    const updateOffsets = () => {
+      const hdr = document.querySelector("header");
+      if (hdr) {
+        setHeaderHeight(Math.round(hdr.getBoundingClientRect().height));
+      }
+      const prog = document.getElementById("ghpr-accordion-progress-bar");
+      if (prog) {
+        setProgressBarHeight(Math.round(prog.getBoundingClientRect().height));
+      }
+    };
+    updateOffsets();
+
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateOffsets) : null;
+    const hdrEl = document.querySelector("header");
+    const progEl = document.getElementById("ghpr-accordion-progress-bar");
+    if (ro && hdrEl) ro.observe(hdrEl);
+    if (ro && progEl) ro.observe(progEl);
+    window.addEventListener("resize", updateOffsets);
+
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener("resize", updateOffsets);
+    };
+  }, [activeTab, currentUser, editingCaseId]);
+
+  const accordionScrollMarginTop = headerHeight + progressBarHeight + 12;
+
+  const scrollToSectionHeader = useCallback((sectionId: number, delayMs = 90) => {
+    setTimeout(() => {
+      const el = document.getElementById(`ghpr-accordion-section-${sectionId}`);
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, delayMs);
+  }, []);
+
+  const handleToggleSection = useCallback(
+    (sectionId: number) => {
+      setActiveSection((prev) => {
+        const next = prev === sectionId ? null : sectionId;
+        if (next !== null) {
+          scrollToSectionHeader(next, 90);
+        }
+        return next;
+      });
+    },
+    [scrollToSectionHeader]
+  );
+
+  const handleGoToSection = useCallback(
+    (sectionId: number) => {
+      // Tidak memaksa validasi saat pindah bagian agar petugas bebas mengisi tidak urut
+      setActiveSection(sectionId);
+      scrollToSectionHeader(sectionId, 90);
+    },
+    [scrollToSectionHeader]
+  );
+
+  const handleReviewAndSubmit = useCallback(() => {
+    const target =
+      document.getElementById("btn-submit-form") ||
+      document.getElementById("ghpr-form-submit-card");
+    if (target && typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, []);
+
   const scrollToFirstError = () => {
     setTimeout(() => {
       const firstErr = document.querySelector('[data-error="true"]');
       if (firstErr && typeof (firstErr as HTMLElement).scrollIntoView === "function") {
         (firstErr as HTMLElement).scrollIntoView({ behavior: "smooth", block: "center" });
       }
-    }, 60);
+    }, 200);
   };
 
   const nextStep = () => {
@@ -1294,20 +1465,24 @@ export default function App() {
 
   const handleSubmit = async () => {
     setSubmitError("");
-    
-    let isValid = true;
-    for (let s = 1; s <= 4; s++) {
-      if (!validateStep(s)) {
-        isValid = false;
-        setStep(s);
-        setSubmitError(
-          `Mohon lengkapi isian bertanda bintang (*) pada Langkah ${s} (${stepsList[s - 1].title}) sebelum menyimpan.`
-        );
-        scrollToFirstError();
-        break;
+
+    const allErrs = collectAllValidationErrors();
+    if (Object.keys(allErrs).length > 0) {
+      setErrors(allErrs);
+      const firstErrSection = getFirstErrorSection(allErrs);
+      const sectionMeta = ACCORDION_SECTIONS.find((sec) => sec.id === firstErrSection);
+      if (firstErrSection !== null) {
+        setActiveSection(firstErrSection);
       }
+      setSubmitError(
+        sectionMeta
+          ? `Mohon lengkapi isian bertanda bintang (*) pada Bagian ${sectionMeta.id}: ${sectionMeta.title} sebelum menyimpan.`
+          : "Mohon lengkapi seluruh isian wajib bertanda bintang (*) sebelum menyimpan."
+      );
+      scrollToFirstError();
+      return;
     }
-    if (!isValid) return;
+    setErrors({});
 
     const targetUrl = webAppUrl ? webAppUrl.trim() : "";
     if (!targetUrl) {
@@ -1768,15 +1943,13 @@ export default function App() {
         </main>
       ) : (
         <>
-          {/* Step Tracker */}
-          <div className="print:hidden">
-            <StepTracker
-              step={step}
-              setStep={setStep}
-              feedbackCount={feedbackCount}
-              setFeedbackCount={setFeedbackCount}
-            />
-          </div>
+          {/* Indikator Progres Sticky 1 Baris di bawah Header */}
+          <AccordionProgressBar
+            activeSection={activeSection}
+            completedCount={completedSectionCount}
+            totalSections={ACCORDION_SECTIONS.length}
+            stickyTopOffset={headerHeight}
+          />
 
           {/* Main Grid Formulir */}
           <main className={`ghpr-form-shell mx-auto w-full px-4 md:px-6 py-4 md:py-5 items-start flex-1 print:hidden ${
@@ -1784,13 +1957,13 @@ export default function App() {
               ? "max-w-[1200px] grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 lg:gap-8"
               : "max-w-3xl flex justify-center"
           }`}>
-            {/* Main Form Card */}
+            {/* Main Form Accordion Container */}
             <div className={`${
               isAdminMode ? "lg:col-span-8" : "w-full"
-            } flex flex-col space-y-4`}>
+            } flex flex-col space-y-3 md:space-y-4`}>
               {/* Banner Mode Form Input Pasien Baru (Revisi Bebas Bintang) untuk Akses Admin / Publik */}
               {!editingCaseId && (
-                <div className="rounded-2xl border border-emerald-300/80 bg-linear-to-r from-emerald-900 via-teal-900 to-slate-900 p-4 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="rounded-[12px] md:rounded-2xl border border-emerald-300/80 bg-linear-to-r from-emerald-900 via-teal-900 to-slate-900 p-4 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-start gap-3">
                     <div className="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0">
                       <Sparkles size={20} className="text-emerald-300" />
@@ -1813,7 +1986,7 @@ export default function App() {
                       </div>
                       <p className="text-xs text-emerald-100/90 mt-1 leading-relaxed">
                         {isFlexibleMode
-                          ? "Tanda bintang (*) telah dinonaktifkan di seluruh isian. Anda dapat langsung melompat antar-langkah atau menyimpan pasien baru tanpa hambatan validasi."
+                          ? "Tanda bintang (*) telah dinonaktifkan di seluruh isian. Anda dapat langsung melompat antar-bagian atau menyimpan pasien baru tanpa hambatan validasi."
                           : "Formulir saat ini menerapkan tanda bintang merah (*) sebagai isian wajib."}
                       </p>
                     </div>
@@ -1836,60 +2009,55 @@ export default function App() {
                 </div>
               )}
 
-              <div className="ghpr-form-card bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-                <div className="px-4 py-3.5 md:px-6 md:py-4 border-b border-slate-100 flex items-center justify-between gap-3 md:gap-4">
-                  <div className="min-w-0">
-                    <h2 className="ghpr-form-title text-[20px] leading-snug md:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                      {React.createElement(currentStepItem.icon, { size: 18, className: "text-blue-600 shrink-0" })}
-                      <span className="min-w-0">Langkah {step}: {currentStepItem.title}</span>
-                    </h2>
-                    <p className="text-[13px] md:text-xs font-semibold text-slate-600 md:text-slate-500 tracking-normal md:tracking-wide mt-0.5 leading-snug">
-                      {editingCaseId
-                        ? "Mode Edit Kasus — Lengkapi seluruh isian bertanda bintang (*) sebelum menyimpan pembaruan."
-                        : isFlexibleMode
-                        ? "Salinan Formulir Fleksibel — Seluruh pertanyaan boleh dikosongi untuk perekaman cepat pasien baru."
-                        : "Formulir Surveilans PE GHPR — Lengkapi isian bertanda bintang (*)."}
-                    </p>
-                  </div>
-                  <span className="text-xs font-mono font-bold text-slate-700 md:text-slate-500 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1 shrink-0">
-                    {step}/4
-                  </span>
-                </div>
+              {/* Ringkasan Judul Formulir */}
+              <div className="rounded-[12px] bg-white border border-slate-200 shadow-xs px-4 py-3 md:px-5 md:py-3.5">
+                <h2 className="ghpr-form-title text-[20px] leading-snug md:text-lg font-bold text-slate-900 tracking-tight">
+                  Form Penyelidikan Epidemiologi GHPR
+                </h2>
+                <p className="text-[13px] md:text-xs font-medium text-slate-600 mt-0.5 leading-snug">
+                  {editingCaseId
+                    ? "Mode Edit Kasus — Lengkapi seluruh isian bertanda bintang (*) pada 7 bagian sebelum menyimpan pembaruan."
+                    : isFlexibleMode
+                    ? "Klik judul bagian mana saja untuk melompat bebas. Data otomatis tersimpan saat bagian ditutup."
+                    : "Lengkapi isian bertanda bintang (*) pada 7 bagian. Anda dapat berpindah bagian kapan saja."}
+                </p>
+              </div>
 
-                <div className="p-4 md:p-6 lg:p-7 flex-1">
-                  <FormSteps
-                    step={step}
-                    formData={formData}
-                    errors={errors}
-                    updateField={updateField}
-                    listKelurahan={listKelurahan}
-                    listKecamatan={listKecamatan}
-                    listKabKota={listKabKota}
-                    OTHER_VAL={OTHER_VAL}
-                    OTHER_DATALIST={OTHER_DATALIST}
-                    isOther={isOther}
-                    isExactOther={isExactOther}
-                    getFinalKelurahan={getFinalKelurahan}
-                    getFinalKecamatan={getFinalKecamatan}
-                    getFinalKabKota={getFinalKabKota}
-                    isAdminMode={isAdminMode}
-                    isEditing={Boolean(editingCaseId)}
-                    editingCaseId={editingCaseId}
-                    showAsterisk={editingCaseId ? true : !isFlexibleMode}
-                  />
+              {/* 7 Bagian Accordion */}
+              <FormSteps
+                step={step}
+                formData={formData}
+                errors={errors}
+                updateField={updateField}
+                listKelurahan={listKelurahan}
+                listKecamatan={listKecamatan}
+                listKabKota={listKabKota}
+                OTHER_VAL={OTHER_VAL}
+                OTHER_DATALIST={OTHER_DATALIST}
+                isOther={isOther}
+                isExactOther={isExactOther}
+                getFinalKelurahan={getFinalKelurahan}
+                getFinalKecamatan={getFinalKecamatan}
+                getFinalKabKota={getFinalKabKota}
+                isAdminMode={isAdminMode}
+                isEditing={Boolean(editingCaseId)}
+                editingCaseId={editingCaseId}
+                showAsterisk={editingCaseId ? true : !isFlexibleMode}
+                activeSection={activeSection}
+                onToggleSection={handleToggleSection}
+                onGoToSection={handleGoToSection}
+                onReviewAndSubmit={handleReviewAndSubmit}
+                sectionStatuses={sectionStatuses}
+                scrollMarginTop={accordionScrollMarginTop}
+              />
 
-                {/* Form Footer Action Buttons */}
-                <div className="mt-6 md:mt-8 pt-5 md:pt-6 border-t border-slate-100 flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-3">
+              {/* Kartu Aksi Utama & Tombol Simpan / Kirim (Selalu Tersedia) */}
+              <div
+                id="ghpr-form-submit-card"
+                className="rounded-[12px] bg-white border border-slate-200 shadow-xs p-4 md:p-5"
+              >
+                <div className="flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-3">
                   <div className="grid grid-cols-2 md:flex md:items-center gap-2 w-full md:w-auto">
-                    <button
-                      onClick={prevStep}
-                      disabled={step === 1}
-                      className="ghpr-touch-btn inline-flex items-center justify-center gap-2 rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-4 md:px-5 py-2.5 text-xs font-bold text-slate-900 md:text-slate-700 uppercase tracking-wider disabled:opacity-40 hover:bg-slate-50 transition cursor-pointer"
-                    >
-                      <ChevronLeft size={16} /> Kembali
-                    </button>
-
-                    {/* Tombol Reset Form hanya tampil di mode input baru, disembunyikan saat mode edit data */}
                     {editingCaseId ? (
                       <button
                         type="button"
@@ -1901,6 +2069,7 @@ export default function App() {
                       </button>
                     ) : (
                       <button
+                        type="button"
                         onClick={handleResetForm}
                         className="ghpr-touch-btn inline-flex items-center justify-center gap-1.5 rounded-[10px] md:rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3.5 py-2.5 text-xs font-bold text-rose-700 transition cursor-pointer"
                         title="Kosongkan seluruh isian formulir"
@@ -1908,108 +2077,91 @@ export default function App() {
                         <RotateCcw size={15} /> Reset Form
                       </button>
                     )}
-                  </div>
 
-                  <div className="flex flex-col md:flex-row md:items-center gap-2.5 md:gap-3 w-full md:w-auto">
                     <button
                       type="button"
                       onClick={() => setShowPdfModal(true)}
-                      className="ghpr-touch-btn w-full md:w-auto inline-flex items-center justify-center gap-2 rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-slate-50 hover:bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-900 md:text-slate-700 uppercase tracking-wider transition cursor-pointer"
+                      className="ghpr-touch-btn inline-flex items-center justify-center gap-2 rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-slate-50 hover:bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-900 md:text-slate-700 uppercase tracking-wider transition cursor-pointer"
                     >
                       <Printer size={16} /> Cetak PDF
                     </button>
+                  </div>
 
-                    <div className="ghpr-mobile-sticky-bar flex items-center gap-2 md:static md:p-0 md:bg-transparent md:border-0 md:shadow-none md:w-auto">
-                      {step < 4 ? (
-                        <button
-                          id="btn-next-step"
-                          type="button"
-                          onClick={nextStep}
-                          className="inline-flex items-center justify-center gap-2 rounded-[10px] md:rounded-lg bg-blue-600 px-6 py-2.5 text-xs font-bold text-white uppercase tracking-wider shadow-sm hover:bg-blue-700 active:scale-[0.98] transition cursor-pointer"
-                        >
-                          Lanjut <ChevronRight size={16} />
-                        </button>
+                  <div className="ghpr-mobile-sticky-bar flex items-center gap-2 md:static md:p-0 md:bg-transparent md:border-0 md:shadow-none md:w-auto">
+                    {editingCaseId && (
+                      <button
+                        type="button"
+                        onClick={handleCancelEdit}
+                        className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-4 py-3 text-xs font-bold text-amber-900 uppercase tracking-wider transition cursor-pointer"
+                      >
+                        Batal Edit
+                      </button>
+                    )}
+                    <button
+                      id="btn-submit-form"
+                      type="button"
+                      onClick={handleSubmit}
+                      disabled={isSubmitting}
+                      className={`inline-flex items-center justify-center gap-2 rounded-[10px] md:rounded-lg active:scale-[0.98] px-7 py-3 text-xs font-bold text-white uppercase tracking-wider shadow-md transition disabled:opacity-60 cursor-pointer ${
+                        editingCaseId
+                          ? "bg-amber-600 hover:bg-amber-700 ring-2 ring-amber-400/30"
+                          : "bg-emerald-600 hover:bg-emerald-700"
+                      }`}
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                          {editingCaseId ? "Menyimpan Perbaikan..." : "Menyimpan ke Sheets..."}
+                        </>
+                      ) : editingCaseId ? (
+                        <>
+                          <RefreshCw size={16} /> Perbarui Data di Google Sheets
+                        </>
                       ) : (
                         <>
-                          {editingCaseId && (
-                            <button
-                              type="button"
-                              onClick={handleCancelEdit}
-                              className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-4 py-3 text-xs font-bold text-amber-900 uppercase tracking-wider transition cursor-pointer"
-                            >
-                              Batal Edit
-                            </button>
-                          )}
-                          <button
-                            id="btn-submit-form"
-                            type="button"
-                            onClick={handleSubmit}
-                            disabled={isSubmitting}
-                            className={`inline-flex items-center justify-center gap-2 rounded-[10px] md:rounded-lg active:scale-[0.98] px-7 py-3 text-xs font-bold text-white uppercase tracking-wider shadow-md transition disabled:opacity-60 cursor-pointer ${
-                              editingCaseId
-                                ? "bg-amber-600 hover:bg-amber-700 ring-2 ring-amber-400/30"
-                                : "bg-emerald-600 hover:bg-emerald-700"
-                            }`}
-                          >
-                            {isSubmitting ? (
-                              <>
-                                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                                {editingCaseId ? "Menyimpan Perbaikan..." : "Menyimpan ke Sheets..."}
-                              </>
-                            ) : editingCaseId ? (
-                              <>
-                                <RefreshCw size={16} /> Perbarui Data di Google Sheets
-                              </>
-                            ) : (
-                              <>
-                                <Send size={16} /> Simpan ke Google Sheets
-                              </>
-                            )}
-                          </button>
+                          <Send size={16} /> Simpan ke Google Sheets
                         </>
                       )}
-                    </div>
+                    </button>
                   </div>
                 </div>
 
-                {/* Indikator Perekaman Langkah 4 */}
-                {step === 4 && (
-                  <div className={`mt-4 rounded-xl border p-3.5 flex items-center justify-between gap-3 text-xs flex-wrap ${
-                    editingCaseId ? "border-amber-300 bg-amber-50/80" : "border-emerald-200 bg-emerald-50/70"
-                  }`}>
-                    <div className="flex items-center gap-2">
-                      <FileSpreadsheet size={16} className={editingCaseId ? "text-amber-700 shrink-0" : "text-emerald-700 shrink-0"} />
-                      <span className={editingCaseId ? "text-amber-900 font-medium" : "text-emerald-900 font-medium"}>
-                        {editingCaseId ? (
-                          <>Mode Perbaikan: Menyimpan akan <b>memperbarui baris data ({editingCaseId})</b> di Google Spreadsheet tanpa membuat duplikasi baris.</>
-                        ) : isAdminMode ? (
-                          <>Rekam ke Spreadsheet: <b className="break-all">1jRDFTZWEFTlNSVSP73LI_JGRrRlWyWsXeKrgEiAsBrg</b></>
-                        ) : (
-                          <>Data laporan akan langsung tersimpan ke <b>Database Spreadsheet Resmi GHPR</b> & sinkron ke pemantauan.</>
-                        )}
-                      </span>
-                    </div>
-                    {isAdminMode && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowSearchModal(true)}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-800 bg-white border border-blue-300 hover:bg-blue-100 px-2.5 py-1 rounded transition cursor-pointer"
-                        >
-                          <Search size={12} /> Cari Laporan Lain
-                        </button>
-                        <a
-                          href="https://docs.google.com/spreadsheets/d/1jRDFTZWEFTlNSVSP73LI_JGRrRlWyWsXeKrgEiAsBrg/edit"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:underline"
-                        >
-                          Buka Spreadsheet <ExternalLink size={12} />
-                        </a>
-                      </div>
-                    )}
+                {/* Indikator Perekaman Spreadsheet */}
+                <div className={`mt-4 rounded-xl border p-3.5 flex items-center justify-between gap-3 text-xs flex-wrap ${
+                  editingCaseId ? "border-amber-300 bg-amber-50/80" : "border-emerald-200 bg-emerald-50/70"
+                }`}>
+                  <div className="flex items-center gap-2">
+                    <FileSpreadsheet size={16} className={editingCaseId ? "text-amber-700 shrink-0" : "text-emerald-700 shrink-0"} />
+                    <span className={editingCaseId ? "text-amber-900 font-medium" : "text-emerald-900 font-medium"}>
+                      {editingCaseId ? (
+                        <>Mode Perbaikan: Menyimpan akan <b>memperbarui baris data ({editingCaseId})</b> di Google Spreadsheet tanpa membuat duplikasi baris.</>
+                      ) : isAdminMode ? (
+                        <>Rekam ke Spreadsheet: <b className="break-all">1jRDFTZWEFTlNSVSP73LI_JGRrRlWyWsXeKrgEiAsBrg</b></>
+                      ) : (
+                        <>Data laporan dari seluruh 7 bagian akan langsung tersimpan ke <b>Database Spreadsheet Resmi GHPR</b> & sinkron ke pemantauan.</>
+                      )}
+                    </span>
                   </div>
-                )}
+                  {isAdminMode && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowSearchModal(true)}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-800 bg-white border border-blue-300 hover:bg-blue-100 px-2.5 py-1 rounded transition cursor-pointer"
+                      >
+                        <Search size={12} /> Cari Laporan Lain
+                      </button>
+                      <a
+                        href="https://docs.google.com/spreadsheets/d/1jRDFTZWEFTlNSVSP73LI_JGRrRlWyWsXeKrgEiAsBrg/edit"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:underline"
+                      >
+                        Buka Spreadsheet <ExternalLink size={12} />
+                      </a>
+                    </div>
+                  )}
+                </div>
 
                 {resetSuccessMessage && (
                   <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 flex items-center justify-between gap-2 font-medium animate-in fade-in">
@@ -2034,7 +2186,6 @@ export default function App() {
                 )}
               </div>
             </div>
-          </div>
 
             {/* Sidebar Card (4 cols) - Khusus Admin Mode */}
             {isAdminMode && (
