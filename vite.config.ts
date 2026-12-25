@@ -5,8 +5,9 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  let base = process.env.BASE_URL || './';
-  if (base && base !== './' && !base.endsWith('/')) {
+  const rawBase = (process.env.BASE_URL || '').trim();
+  let base = rawBase && rawBase !== '/' ? rawBase : './';
+  if (base !== './' && !base.endsWith('/')) {
     base = `${base}/`;
   }
   return {
@@ -57,21 +58,6 @@ export default defineConfig(() => {
           clientsClaim: true,
           skipWaiting: true,
           runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/script\.google\.com\/macros\/s\/.*/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'google-sheets-api-cache',
-                networkTimeoutSeconds: 6,
-                expiration: {
-                  maxEntries: 50,
-                  maxAgeSeconds: 24 * 60 * 60
-                },
-                cacheableResponse: {
-                  statuses: [0, 200]
-                }
-              }
-            },
             {
               urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
               handler: 'CacheFirst',

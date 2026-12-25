@@ -46,7 +46,8 @@ jobs:
         run: npm run build
         env:
           VITE_WEB_APP_URL: ${{ secrets.VITE_WEB_APP_URL }}
-          BASE_URL: ${{ steps.pages.outputs.base_path && format('{0}/', steps.pages.outputs.base_path) || './' }}
+          NODE_ENV: production
+          BASE_URL: /gphr-sananwetan/
 
       - name: Ensure .nojekyll and 404 fallback exist in dist
         run: |

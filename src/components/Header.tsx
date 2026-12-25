@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Eye,
   Settings2,
@@ -89,6 +89,81 @@ export const Header: React.FC<HeaderProps & {
   const [sheetConfig, setSheetConfig] = useState<ConnectedSheetConfig | null>(() => getSavedSheetConfig());
   const [activeDrawerTab, setActiveDrawerTab] = useState<"accounts" | "sheets" | "github">("accounts");
   const isConnected = (webAppUrl && webAppUrl.trim() !== "") || !!sheetConfig;
+  const [swActive, setSwActive] = useState<boolean>(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
+    return Boolean(navigator.serviceWorker.controller);
+  });
+  const [isStandaloneMode, setIsStandaloneMode] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    const navStandalone = (window.navigator as { standalone?: boolean }).standalone === true;
+    const mediaStandalone =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(display-mode: standalone)").matches;
+    return navStandalone || mediaStandalone;
+  });
+
+  useEffect(() => {
+    if (!isAdminMode || typeof window === "undefined") return;
+
+    const checkDisplayMode = () => {
+      const navStandalone = (window.navigator as { standalone?: boolean }).standalone === true;
+      const mediaStandalone =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(display-mode: standalone)").matches;
+      setIsStandaloneMode(navStandalone || mediaStandalone);
+    };
+
+    const checkSwStatus = () => {
+      if (!("serviceWorker" in navigator)) {
+        setSwActive(false);
+        return;
+      }
+      if (navigator.serviceWorker.controller) {
+        setSwActive(true);
+      }
+      navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => {
+          setSwActive(Boolean(navigator.serviceWorker.controller || reg?.active));
+        })
+        .catch(() => {
+          setSwActive(Boolean(navigator.serviceWorker.controller));
+        });
+    };
+
+    checkDisplayMode();
+    checkSwStatus();
+
+    const mql =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(display-mode: standalone)")
+        : null;
+    if (mql) {
+      if (typeof mql.addEventListener === "function") {
+        mql.addEventListener("change", checkDisplayMode);
+      } else if (typeof mql.addListener === "function") {
+        mql.addListener(checkDisplayMode);
+      }
+    }
+
+    const onControllerChange = () => checkSwStatus();
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+    }
+
+    return () => {
+      if (mql) {
+        if (typeof mql.removeEventListener === "function") {
+          mql.removeEventListener("change", checkDisplayMode);
+        } else if (typeof mql.removeListener === "function") {
+          mql.removeListener(checkDisplayMode);
+        }
+      }
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      }
+    };
+  }, [isAdminMode]);
 
   const handleUrlChange = (newUrl: string) => {
     setWebAppUrl(newUrl);
@@ -205,6 +280,30 @@ export const Header: React.FC<HeaderProps & {
                   <Github size={11} className="text-white" />
                   <span>🐙 GitHub Sync</span>
                 </button>
+
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                    swActive
+                      ? "bg-emerald-950/70 text-emerald-300 border-emerald-500/40"
+                      : "bg-amber-950/70 text-amber-300 border-amber-500/40"
+                  }`}
+                  title="Status Service Worker PWA (khusus Admin)"
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                      swActive ? "bg-emerald-400" : "bg-amber-400"
+                    }`}
+                  />
+                  {swActive ? "PWA: SW aktif" : "PWA: SW belum aktif"}
+                </span>
+
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-600/60"
+                  title="Mode tampilan aplikasi saat ini (khusus Admin)"
+                >
+                  <Smartphone size={10} className="shrink-0" />
+                  {isStandaloneMode ? "PWA: mode aplikasi" : "PWA: mode browser"}
+                </span>
               </div>
             </div>
 
@@ -267,6 +366,29 @@ export const Header: React.FC<HeaderProps & {
               >
                 <span>Tutup Mode Admin</span>
               </button>
+            </div>
+
+            {/* Indikator kecil status PWA khusus Admin di HP */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                  swActive
+                    ? "bg-emerald-950/70 text-emerald-300 border-emerald-500/40"
+                    : "bg-amber-950/70 text-amber-300 border-amber-500/40"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                    swActive ? "bg-emerald-400" : "bg-amber-400"
+                  }`}
+                />
+                {swActive ? "PWA: SW aktif" : "PWA: SW belum aktif"}
+              </span>
+
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-600/60">
+                <Smartphone size={10} className="shrink-0" />
+                {isStandaloneMode ? "PWA: mode aplikasi" : "PWA: mode browser"}
+              </span>
             </div>
           </div>
         </div>

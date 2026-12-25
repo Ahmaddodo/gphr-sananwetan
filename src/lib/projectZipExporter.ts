@@ -153,7 +153,11 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  const base = process.env.BASE_URL || './';
+  const rawBase = (process.env.BASE_URL || '').trim();
+  let base = rawBase && rawBase !== '/' ? rawBase : './';
+  if (base !== './' && !base.endsWith('/')) {
+    base = \`\${base}/\`;
+  }
   return {
     base,
     plugins: [
@@ -202,21 +206,6 @@ export default defineConfig(() => {
           clientsClaim: true,
           skipWaiting: true,
           runtimeCaching: [
-            {
-              urlPattern: /^https:\\/\\/script\\.google\\.com\\/macros\\/s\\/.*/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'google-sheets-api-cache',
-                networkTimeoutSeconds: 4,
-                expiration: {
-                  maxEntries: 50,
-                  maxAgeSeconds: 24 * 60 * 60
-                },
-                cacheableResponse: {
-                  statuses: [0, 200]
-                }
-              }
-            },
             {
               urlPattern: /^https:\\/\\/fonts\\.(googleapis|gstatic)\\.com\\/.*/i,
               handler: 'CacheFirst',
@@ -654,6 +643,9 @@ jobs:
 
       - name: Build Application
         run: npm run build
+        env:
+          NODE_ENV: production
+          BASE_URL: /gphr-sananwetan/
 
       - name: Deploy to gh-pages branch (Branch Fallback)
         uses: peaceiris/actions-gh-pages@v4
