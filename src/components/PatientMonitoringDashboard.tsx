@@ -65,6 +65,7 @@ import { checkPatientNotificationBadge } from "../lib/notificationService";
 import { PatientUpdateModal } from "./PatientUpdateModal";
 import { PatientDetailModal } from "./PatientDetailModal";
 import { DeletePatientConfirmModal } from "./DeletePatientConfirmModal";
+import { FillingGuideExampleSection } from "./FillingGuideExampleSection";
 
 interface PatientMonitoringDashboardProps {
   patientsList: PatientMonitoringItem[];
@@ -1477,6 +1478,9 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
           </>
         )}
       </div>
+
+      {/* 5. Panduan Pengisian PE GHPR Sananwetan (Contoh Statis - Bukan Data Pasien Asli) */}
+      <FillingGuideExampleSection defaultOpen={false} id="panduan-pengisian-monitoring" />
 
       {/* Update Patient Modal */}
       <PatientUpdateModal

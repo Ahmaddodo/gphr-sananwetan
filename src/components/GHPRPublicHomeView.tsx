@@ -40,6 +40,7 @@ import {
 import { PatientMonitoringItem, UserAccessProfile } from "../types";
 import { isValidStatsRecord } from "../lib/patientMonitoring";
 import { PUSKESMAS_LOGO_URL } from "./SignatureData";
+import { FillingGuideExampleSection } from "./FillingGuideExampleSection";
 
 interface GHPRPublicHomeViewProps {
   patientsList: PatientMonitoringItem[];
@@ -1447,6 +1448,9 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* 8. PANDUAN PENGISIAN PE GHPR SANANWETAN - CONTOH PENGISIAN LENGKAP (STATIS) */}
+      <FillingGuideExampleSection defaultOpen={true} id="section-panduan-pengisian" />
     </div>
   );
 };

@@ -71,6 +71,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [errorType, setErrorType] = useState<"none" | "credentials" | "network" | "locked">("none");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isInputFocused, setIsInputFocused] = useState<boolean>(false);
+  const [errorSeq, setErrorSeq] = useState<number>(0);
   const [lockUntil, setLockUntil] = useState<number>(() => readLockUntil());
   const [remainingSeconds, setRemainingSeconds] = useState<number>(() => {
     const until = readLockUntil();
@@ -79,9 +80,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
+  const errorBoxRef = useRef<HTMLDivElement | null>(null);
+  const lastErrorTargetRef = useRef<"username" | "password">("password");
   const isSubmittingRef = useRef<boolean>(false);
   const blurTimerRef = useRef<number | null>(null);
   const scrollTimerRef = useRef<number | null>(null);
+  const errorScrollTimerRef = useRef<number | null>(null);
+  const viewportScrollTimerRef = useRef<number | null>(null);
 
   const clearKeyboardTimers = () => {
     if (blurTimerRef.current !== null) {
@@ -92,16 +97,24 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       window.clearTimeout(scrollTimerRef.current);
       scrollTimerRef.current = null;
     }
+    if (errorScrollTimerRef.current !== null) {
+      window.clearTimeout(errorScrollTimerRef.current);
+      errorScrollTimerRef.current = null;
+    }
+    if (viewportScrollTimerRef.current !== null) {
+      window.clearTimeout(viewportScrollTimerRef.current);
+      viewportScrollTimerRef.current = null;
+    }
   };
 
-  const scrollInputIntoView = (el: HTMLInputElement | null) => {
+  const scrollInputIntoView = (el: HTMLElement | null, delayMs: number = 250) => {
     if (!el) return;
     if (scrollTimerRef.current !== null) {
       window.clearTimeout(scrollTimerRef.current);
     }
     scrollTimerRef.current = window.setTimeout(() => {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 300);
+    }, delayMs);
   };
 
   const handleInputFocus = (el: HTMLInputElement | null) => {
@@ -133,8 +146,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setRememberMe(false);
     setErrorMessage("");
     setErrorType("none");
+    setErrorSeq(0);
     setIsSubmitting(false);
     setIsInputFocused(false);
+    lastErrorTargetRef.current = "password";
     isSubmittingRef.current = false;
   };
 
@@ -180,9 +195,78 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     return () => window.clearInterval(timer);
   }, [lockUntil]);
 
+  // Pemicu scroll ulang setelah error muncul (tetap berjalan walau kolom password sudah fokus)
+  useEffect(() => {
+    if (!isOpen || errorSeq === 0 || errorType === "none") return;
+
+    if (errorScrollTimerRef.current !== null) {
+      window.clearTimeout(errorScrollTimerRef.current);
+    }
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (errorType === "credentials") {
+        const target =
+          lastErrorTargetRef.current === "username"
+            ? usernameInputRef.current
+            : passwordInputRef.current;
+        if (target) {
+          target.focus();
+          errorScrollTimerRef.current = window.setTimeout(() => {
+            target.scrollIntoView({ behavior: "smooth", block: "center" });
+          }, 180);
+        }
+      } else {
+        errorScrollTimerRef.current = window.setTimeout(() => {
+          errorBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 180);
+      }
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (errorScrollTimerRef.current !== null) {
+        window.clearTimeout(errorScrollTimerRef.current);
+        errorScrollTimerRef.current = null;
+      }
+    };
+  }, [errorSeq, errorType, isOpen]);
+
+  // Dengarkan perubahan tinggi visualViewport saat keyboard HP muncul/berubah
+  useEffect(() => {
+    if (!isOpen) return;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const handleViewportResize = () => {
+      const active = document.activeElement;
+      if (active === usernameInputRef.current || active === passwordInputRef.current) {
+        if (viewportScrollTimerRef.current !== null) {
+          window.clearTimeout(viewportScrollTimerRef.current);
+        }
+        viewportScrollTimerRef.current = window.setTimeout(() => {
+          (active as HTMLElement).scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 120);
+      }
+    };
+
+    viewport.addEventListener("resize", handleViewportResize);
+    return () => {
+      viewport.removeEventListener("resize", handleViewportResize);
+      if (viewportScrollTimerRef.current !== null) {
+        window.clearTimeout(viewportScrollTimerRef.current);
+        viewportScrollTimerRef.current = null;
+      }
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const isLocked = remainingSeconds > 0;
+  const isCompactMobile = isInputFocused || Boolean(errorMessage);
+  const hasPasswordError =
+    errorType === "credentials" &&
+    Boolean(errorMessage) &&
+    lastErrorTargetRef.current === "password";
 
   const handleCloseModal = () => {
     resetLoginFields();
@@ -195,6 +279,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setRemainingSeconds(seconds);
     setErrorType("locked");
     setErrorMessage(`Terlalu banyak percobaan gagal. Tombol login dikunci sementara selama ${seconds} detik.`);
+    setErrorSeq((n) => n + 1);
     try {
       localStorage.setItem(STORAGE_KEY_LOCK_UNTIL, String(until));
       localStorage.setItem(STORAGE_KEY_FAIL_COUNT, String(MAX_FAILED_ATTEMPTS));
@@ -211,14 +296,17 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setErrorType("none");
 
     if (!cleanUser) {
+      lastErrorTargetRef.current = "username";
       setErrorType("credentials");
       setErrorMessage("Silakan masukkan Username petugas.");
+      setErrorSeq((n) => n + 1);
       return;
     }
     if (!rawPass) {
+      lastErrorTargetRef.current = "password";
       setErrorType("credentials");
       setErrorMessage("Silakan masukkan kata sandi.");
-      passwordInputRef.current?.focus();
+      setErrorSeq((n) => n + 1);
       return;
     }
 
@@ -255,11 +343,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           if (patientSyncRes.networkError) {
             setErrorType("network");
             setErrorMessage("Tidak dapat terhubung ke server. Periksa internet lalu coba lagi.");
+            setErrorSeq((n) => n + 1);
             return;
           }
         } catch {
           setErrorType("network");
           setErrorMessage("Tidak dapat terhubung ke server. Periksa internet lalu coba lagi.");
+          setErrorSeq((n) => n + 1);
           return;
         }
 
@@ -281,14 +371,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       if (nextFail >= MAX_FAILED_ATTEMPTS) {
         applyLockout(LOCKOUT_DURATION_MS / 1000);
       } else {
+        lastErrorTargetRef.current = "password";
         setErrorType("credentials");
-        setErrorMessage(
-          "Username atau kata sandi salah. Periksa kembali, perhatikan huruf besar/kecil pada kata sandi."
-        );
-        window.requestAnimationFrame(() => {
-          passwordInputRef.current?.focus();
-          scrollInputIntoView(passwordInputRef.current);
-        });
+        setErrorMessage("Username atau kata sandi salah. Periksa huruf besar/kecil kata sandi.");
+        setErrorSeq((n) => n + 1);
       }
     } finally {
       isSubmittingRef.current = false;
@@ -316,10 +402,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         id="login-modal-card"
         className="w-full max-w-md max-h-[calc(100dvh-24px)] rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden flex flex-col my-0 lg:my-auto"
       >
-        {/* Modal Header (mengecil otomatis saat mengetik di mobile, tetap penuh di desktop) */}
+        {/* Modal Header (mengecil otomatis saat mengetik atau error di mobile, tetap penuh di desktop) */}
         <div
           className={`relative bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-900 text-white shrink-0 transition-all duration-150 ${
-            isInputFocused ? "px-4 py-2 lg:px-5 lg:py-4" : "px-4 sm:px-5 py-3.5 sm:py-4"
+            isCompactMobile ? "px-4 py-2 lg:px-5 lg:py-4" : "px-4 sm:px-5 py-3.5 sm:py-4"
           }`}
         >
           <button
@@ -327,7 +413,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             type="button"
             onClick={handleCloseModal}
             className={`absolute p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer ${
-              isInputFocused ? "top-1.5 right-2.5 lg:top-3.5 lg:right-3.5" : "top-3 right-3 sm:top-3.5 sm:right-3.5"
+              isCompactMobile ? "top-1.5 right-2.5 lg:top-3.5 lg:right-3.5" : "top-3 right-3 sm:top-3.5 sm:right-3.5"
             }`}
             title="Tutup"
             aria-label="Tutup jendela login"
@@ -338,7 +424,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           <div className="flex items-center gap-2.5 sm:gap-3 pr-8">
             <div
               className={`bg-white shadow-md shrink-0 flex items-center justify-center transition-all duration-150 ${
-                isInputFocused
+                isCompactMobile
                   ? "h-8 w-8 rounded-lg p-0.5 lg:h-11 lg:w-11 lg:rounded-xl lg:p-1"
                   : "h-10 w-10 sm:h-11 sm:w-11 rounded-xl p-1"
               }`}
@@ -353,7 +439,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             <div className="min-w-0">
               <div
                 className={`items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/30 text-blue-200 text-[10px] font-bold uppercase tracking-wider mb-0.5 ${
-                  isInputFocused ? "hidden lg:inline-flex" : "inline-flex"
+                  isCompactMobile ? "hidden lg:inline-flex" : "inline-flex"
                 }`}
               >
                 <ShieldCheck size={11} /> Portal Autentikasi Resmi
@@ -361,14 +447,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               <h2
                 id="login-modal-title"
                 className={`font-bold text-white tracking-tight leading-tight ${
-                  isInputFocused ? "text-sm lg:text-lg" : "text-base sm:text-lg"
+                  isCompactMobile ? "text-sm lg:text-lg" : "text-base sm:text-lg"
                 }`}
               >
                 Sistem Login Petugas Surveilans
               </h2>
               <p
                 className={`text-[11px] text-blue-100/90 mt-0.5 ${
-                  isInputFocused ? "hidden lg:block" : "block"
+                  isCompactMobile ? "hidden lg:block" : "block"
                 }`}
               >
                 UPT Puskesmas Sananwetan Kota Blitar
@@ -385,11 +471,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           }}
           className="flex-1 min-h-0 flex flex-col overflow-y-auto [-webkit-overflow-scrolling:touch]"
         >
-          <div className="px-4 sm:px-5 pt-3 sm:pt-4 pb-6 space-y-2.5 sm:space-y-3">
-            {/* Kotak info ringkas 1 baris (disembunyikan saat mengetik di mobile) */}
+          <div className="px-4 sm:px-5 pt-3 sm:pt-4 pb-3 sm:pb-4 space-y-2.5 sm:space-y-3">
+            {/* Kotak info ringkas 1 baris (disembunyikan saat mengetik atau error di mobile) */}
             <div
               className={`rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2 text-[11px] text-blue-900 items-center gap-2 ${
-                isInputFocused ? "hidden lg:flex" : "flex"
+                isCompactMobile ? "hidden lg:flex" : "flex"
               }`}
             >
               <Info size={14} className="text-blue-600 shrink-0" />
@@ -447,7 +533,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               </div>
             </div>
 
-            <div className="scroll-mt-4 scroll-mb-24">
+            <div className="scroll-mt-4 scroll-mb-20">
               <label
                 htmlFor="input-login-password"
                 className="block text-xs font-bold text-slate-700 mb-1"
@@ -455,7 +541,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 Kata Sandi <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                <div
+                  className={`absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none ${
+                    hasPasswordError ? "text-rose-500" : "text-slate-400"
+                  }`}
+                >
                   <Lock size={16} />
                 </div>
                 <input
@@ -470,6 +560,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   autoCapitalize="none"
                   spellCheck={false}
                   value={passwordInput}
+                  aria-invalid={hasPasswordError}
+                  aria-describedby={errorMessage ? "login-error-banner" : undefined}
                   onFocus={(e) => handleInputFocus(e.currentTarget)}
                   onChange={(e) => {
                     setPasswordInput(e.target.value);
@@ -481,7 +573,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   onBlur={handleInputBlur}
                   placeholder="Masukkan kata sandi..."
                   disabled={isSubmitting || isLocked}
-                  className="w-full min-h-[44px] sm:min-h-[48px] rounded-xl border border-slate-300 bg-white pl-10 pr-12 py-2 sm:py-2.5 text-[16px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-50 disabled:text-slate-500"
+                  className={`w-full min-h-[44px] sm:min-h-[48px] rounded-xl border bg-white pl-10 pr-12 py-2 sm:py-2.5 text-[16px] text-slate-900 focus:outline-none focus:ring-2 disabled:bg-slate-50 disabled:text-slate-500 transition-colors ${
+                    hasPasswordError
+                      ? "border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-600 focus:ring-rose-500/20"
+                      : "border-slate-300 focus:border-blue-600 focus:ring-blue-500/20"
+                  }`}
                 />
                 <button
                   type="button"
@@ -495,8 +591,47 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 </button>
               </div>
 
+              {/* Slot pesan error ringkas tepat di bawah kolom Kata Sandi (mencegah modal melonjak) */}
+              <div className="mt-1.5 min-h-[36px] flex items-start">
+                {errorMessage && (
+                  <div
+                    ref={errorBoxRef}
+                    id="login-error-banner"
+                    role="alert"
+                    className={`w-full rounded-lg border px-2.5 py-1.5 text-[11px] leading-tight flex items-start gap-1.5 ${
+                      errorType === "network"
+                        ? "border-amber-200 bg-amber-50 text-amber-900"
+                        : errorType === "locked"
+                        ? "border-amber-300 bg-amber-50 text-amber-950"
+                        : "border-rose-200 bg-rose-50 text-rose-800"
+                    }`}
+                  >
+                    {errorType === "network" ? (
+                      <WifiOff size={13} className="text-amber-700 shrink-0 mt-0.5" />
+                    ) : errorType === "locked" ? (
+                      <Clock size={13} className="text-amber-700 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle size={13} className="text-rose-600 shrink-0 mt-0.5" />
+                    )}
+                    <div className="flex-1 min-w-0 leading-tight">
+                      <span>{errorMessage}</span>
+                      {errorType === "network" && !isSubmitting && !isLocked && (
+                        <button
+                          type="button"
+                          onClick={handleExecuteLogin}
+                          className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold cursor-pointer align-middle"
+                        >
+                          <RotateCcw size={10} />
+                          <span>Coba Lagi</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Baris bawah password: Ingat saya & Lupa kata sandi */}
-              <div className="mt-2.5 flex items-center justify-between gap-2 flex-wrap">
+              <div className="mt-1 flex items-center justify-between gap-2 flex-wrap">
                 <label className="inline-flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer select-none">
                   <input
                     id="checkbox-remember-me"
@@ -522,42 +657,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </div>
           </div>
 
-          {/* Sticky action area di bawah (pesan error + tombol login selalu terjangkau saat keyboard HP muncul) */}
-          <div className="sticky bottom-0 z-10 mt-auto bg-white border-t border-slate-100 px-4 sm:px-5 pt-2.5 pb-3 space-y-2 shrink-0">
-            {errorMessage && (
-              <div
-                role="alert"
-                className={`rounded-xl border px-3 py-2 text-xs flex items-start gap-2 ${
-                  errorType === "network"
-                    ? "border-amber-200 bg-amber-50 text-amber-900"
-                    : errorType === "locked"
-                    ? "border-amber-300 bg-amber-50 text-amber-950"
-                    : "border-rose-200 bg-rose-50 text-rose-800"
-                }`}
-              >
-                {errorType === "network" ? (
-                  <WifiOff size={15} className="text-amber-700 shrink-0 mt-0.5" />
-                ) : errorType === "locked" ? (
-                  <Clock size={15} className="text-amber-700 shrink-0 mt-0.5" />
-                ) : (
-                  <AlertCircle size={15} className="text-rose-600 shrink-0 mt-0.5" />
-                )}
-                <div className="flex-1 min-w-0 leading-snug">
-                  <span>{errorMessage}</span>
-                  {errorType === "network" && !isSubmitting && !isLocked && (
-                    <button
-                      type="button"
-                      onClick={handleExecuteLogin}
-                      className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer"
-                    >
-                      <RotateCcw size={12} />
-                      <span>Coba Lagi</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
+          {/* Sticky action area di bawah: hanya tombol login agar selalu ringkas di atas keyboard */}
+          <div className="sticky bottom-0 z-10 mt-auto bg-white border-t border-slate-100 px-4 sm:px-5 pt-2 pb-2.5 shrink-0">
             <button
               id="btn-submit-login"
               type="submit"
@@ -584,10 +685,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </div>
         </form>
 
-        {/* Modal Footer (disembunyikan saat mengetik di mobile, tetap tampil di desktop) */}
+        {/* Modal Footer (disembunyikan saat mengetik atau error di mobile, tetap tampil di desktop) */}
         <div
           className={`bg-slate-50 border-t border-slate-200 px-5 py-2.5 text-center text-[11px] text-slate-500 shrink-0 ${
-            isInputFocused ? "hidden lg:block" : "block"
+            isCompactMobile ? "hidden lg:block" : "block"
           }`}
         >
           Surveilans Rabies • UPT Puskesmas Sananwetan
