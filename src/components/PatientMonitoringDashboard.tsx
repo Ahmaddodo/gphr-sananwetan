@@ -32,7 +32,10 @@ import {
   Unlock,
   MessageCircle,
   Loader2,
-  LogOut
+  LogOut,
+  Plus,
+  SlidersHorizontal,
+  X
 } from "lucide-react";
 import {
   PatientMonitoringItem,
@@ -44,8 +47,6 @@ import {
   deletePatientById,
   canUserDeleteCases,
   pullAllCloudData,
-  calculateObservationDay,
-  isValidStatsRecord,
   upsertPatient
 } from "../lib/patientMonitoring";
 import {
@@ -106,11 +107,20 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     currentUser.isKoordinator ? "Semua" : currentUser.kelurahan
   );
   const [statusFilter, setStatusFilter] = useState<string>("Semua");
-  const [quickFilter, setQuickFilter] = useState<"all" | "due" | "new">("all");
+  const [quickFilter, setQuickFilter] = useState<"all" | "due" | "aktif" | "selesai" | "new" | "incomplete">("all");
   const [sortBy, setSortBy] = useState<"priority" | "newest" | "oldest" | "name_asc">("priority");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [isProfilePanelOpen, setIsProfilePanelOpen] = useState<boolean>(false);
   const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
+  const [isFilterSheetOpen, setIsFilterSheetOpen] = useState<boolean>(false);
+  const [isIncompleteOpen, setIsIncompleteOpen] = useState<boolean>(() => isAdminOrKoordinator(currentUser));
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>(() => {
+    try {
+      return localStorage.getItem("ghpr_last_synced_at_v1") || "";
+    } catch {
+      return "";
+    }
+  });
 
   // Modal states
   const [selectedPatientForUpdate, setSelectedPatientForUpdate] = useState<PatientMonitoringItem | null>(null);
@@ -131,6 +141,16 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   const [unlockingPatientId, setUnlockingPatientId] = useState<string | null>(null);
 
   const isAdminKoordinator = isAdminOrKoordinator(currentUser);
+
+  const recordLastSyncedNow = () => {
+    const stamp = formatWibDateTime();
+    setLastSyncedAt(stamp);
+    try {
+      localStorage.setItem("ghpr_last_synced_at_v1", stamp);
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
 
   // Permintaan buka Update atau Form PE (patuhi masa koreksi 7 hari & konfirmasi)
   const requestEditPatient = (patient: PatientMonitoringItem, target: "update" | "form") => {
@@ -299,15 +319,114 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     };
   };
 
-  // Predikat tunggal untuk Perlu Follow-up VAR === Filter Jatuh Tempo VAR / Hewan
+  // Helper klasifikasi kondisi hewan (mati/positif/sakit/hilang tidak boleh tampil sebagai Selesai Observasi Aman)
+  const getAnimalConditionInfo = (
+    p: PatientMonitoringItem
+  ): {
+    kind: "positif" | "mati" | "hilang" | "sakit" | "sehat";
+    label: string;
+    className: string;
+    barClassName: string;
+    isAbnormal: boolean;
+  } => {
+    const combined = `${p.statusHewanObservasi || ""} ${p.kondisiHewan || ""}`.toLowerCase();
+    if (combined.includes("positif") || /\bfat\b/.test(combined)) {
+      return {
+        kind: "positif",
+        label: "Positif Rabies",
+        className: "bg-rose-100 text-rose-900 border-rose-300",
+        barClassName: "bg-rose-600",
+        isAbnormal: true
+      };
+    }
+    if (combined.includes("mati") || combined.includes("meninggal")) {
+      return {
+        kind: "mati",
+        label: "Hewan Mati dalam Observasi",
+        className: "bg-rose-100 text-rose-900 border-rose-300",
+        barClassName: "bg-rose-600",
+        isAbnormal: true
+      };
+    }
+    if (combined.includes("hilang") || combined.includes("kabur") || combined.includes("tidak ditemukan") || combined.includes("lari")) {
+      return {
+        kind: "hilang",
+        label: "Hewan Hilang",
+        className: "bg-amber-100 text-amber-900 border-amber-300",
+        barClassName: "bg-amber-500",
+        isAbnormal: true
+      };
+    }
+    if (combined.includes("sakit") || combined.includes("gejala") || combined.includes("agresif") || combined.includes("buas")) {
+      return {
+        kind: "sakit",
+        label: "Hewan Sakit",
+        className: "bg-amber-100 text-amber-900 border-amber-300",
+        barClassName: "bg-amber-500",
+        isAbnormal: true
+      };
+    }
+    return {
+      kind: "sehat",
+      label: "",
+      className: "",
+      barClassName: "",
+      isAbnormal: false
+    };
+  };
+
+  // Helper badge status efektif (utamakan kondisi hewan abnormal jika mati/sakit/hilang/positif)
+  const getEffectiveStatusBadge = (p: PatientMonitoringItem): { label: string; className: string } => {
+    const animalInfo = getAnimalConditionInfo(p);
+    if (animalInfo.isAbnormal) {
+      return {
+        label: animalInfo.label,
+        className: animalInfo.className
+      };
+    }
+    return getStatusBadgeInfo(p.statusPemantauan);
+  };
+
+  // Deteksi field inti kosong / data belum lengkap (dipisahkan dari daftar utama & statistik)
+  const getIncompleteReasons = (p: PatientMonitoringItem): string[] => {
+    const reasons: string[] = [];
+    const idUpper = (p.id_kasus || "").trim().toUpperCase();
+    if (idUpper.startsWith("TEST")) {
+      reasons.push("ID TEST");
+    }
+    const nama = (p.namaKorban || "").trim();
+    if (!nama || nama === "-" || nama.toLowerCase() === "tanpa nama") {
+      reasons.push("Nama pasien");
+    }
+    if (formatPatientAge(p.umurKorban).isMissing) {
+      reasons.push("Umur");
+    }
+    const st = (p.statusPemantauan || "").trim();
+    if (!st || st === "-") {
+      reasons.push("Status pemantauan");
+    }
+    return reasons;
+  };
+
+  const getEntryDateDisplay = (p: PatientMonitoringItem): string => {
+    const raw = (p.timestamp_submit || p.tanggalKejadian || p.waktuKejadian || "").trim();
+    if (!raw) return "Tanggal masuk belum tercatat";
+    const ymdMatch = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (ymdMatch) return formatShortIndoDate(ymdMatch[1]);
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+    }
+    return raw.slice(0, 16);
+  };
+
+  // Predikat tunggal untuk Perlu Follow-up VAR === Filter Jatuh Tempo VAR / Hewan (khusus data lengkap)
   const isDueVarOrAnimal = (p: PatientMonitoringItem): boolean => {
+    if (getIncompleteReasons(p).length > 0) return false;
     const badge = checkPatientNotificationBadge(p);
     if (badge.isDue) return true;
-    const animalStatus = (p.statusHewanObservasi || "").trim();
-    return (
-      p.statusPemantauan !== "Selesai Observasi (14 Hari)" &&
-      (animalStatus.includes("Mati") || animalStatus.includes("Positif"))
-    );
+    const animalInfo = getAnimalConditionInfo(p);
+    return animalInfo.isAbnormal && p.statusPemantauan !== "Selesai Observasi (14 Hari)";
   };
 
   const getPatientTimestamp = (p: PatientMonitoringItem): number => {
@@ -341,6 +460,9 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     setIsSyncingSheets(true);
     try {
       const res = await pullAllCloudData(webAppUrl || "");
+      if (res.success) {
+        recordLastSyncedNow();
+      }
       onRefreshPatients();
       setToastMessage(res.message);
       setTimeout(() => setToastMessage(""), 6000);
@@ -381,8 +503,16 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         try {
           const res = await pullAllCloudData(webAppUrl || "");
           if (isMounted) {
+            if (res.success) {
+              recordLastSyncedNow();
+            }
             onRefreshPatientsRef.current();
-            if (res.success && res.patientsCount > 0) {
+            if (res.sessionSyncWarning) {
+              setToastMessage(res.sessionSyncWarning);
+              setTimeout(() => {
+                if (isMounted) setToastMessage("");
+              }, 5000);
+            } else if (res.success && res.patientsCount > 0) {
               setToastMessage(`Sinkronisasi Google Sheets: ${res.patientsCount} data pasien selaras dengan spreadsheet.`);
               setTimeout(() => {
                 if (isMounted) setToastMessage("");
@@ -408,8 +538,11 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
       lastFocusSync = now;
       if (typeof navigator !== "undefined" && navigator.onLine) {
         pullAllCloudData(webAppUrl || "")
-          .then(() => {
-            if (isMounted) onRefreshPatientsRef.current();
+          .then((res) => {
+            if (isMounted) {
+              if (res?.success) recordLastSyncedNow();
+              onRefreshPatientsRef.current();
+            }
           })
           .catch(() => {});
       }
@@ -433,52 +566,111 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     return canUserDeleteCases(currentUser);
   }, [currentUser]);
 
-  // Basis data terfilter (Kelurahan + Status + Search) yang digunakan bersama oleh kartu statistik & daftar
-  const baseFilteredPatients = useMemo(() => {
+  // 1) Pool data berdasarkan filter wilayah aktif & pencarian (tanpa statusFilter agar Data Belum Lengkap konsisten)
+  const regionAndSearchPatients = useMemo(() => {
     return getFilteredPatientsByAccess(
       currentUser,
       selectedKelurahanFilter,
-      statusFilter,
+      "Semua",
       searchQuery,
       patientsList
     );
-  }, [patientsList, currentUser, selectedKelurahanFilter, statusFilter, searchQuery]);
+  }, [patientsList, currentUser, selectedKelurahanFilter, searchQuery]);
 
-  // Record valid untuk statistik (tanpa nama kosong / kode diawali TEST)
-  const statsBaseList = useMemo(() => {
-    return baseFilteredPatients.filter((p) => isValidStatsRecord(p));
-  }, [baseFilteredPatients]);
+  // 2) Pisahkan secara tegas Data Lengkap vs Data Belum Lengkap (nama/umur/status kosong atau ID TEST)
+  const { completeRegionList, incompleteRegionList } = useMemo(() => {
+    const complete: PatientMonitoringItem[] = [];
+    const incomplete: PatientMonitoringItem[] = [];
+    for (const p of regionAndSearchPatients) {
+      if (getIncompleteReasons(p).length > 0) {
+        incomplete.push(p);
+      } else {
+        complete.push(p);
+      }
+    }
+    return { completeRegionList: complete, incompleteRegionList: incomplete };
+  }, [regionAndSearchPatients]);
 
-  // Statistics calculation (100% konsisten dengan filter aktif di bawahnya)
+  // Label wilayah statistik selalu mengikuti filter wilayah aktif
+  const activeRegionLabel = useMemo(() => {
+    if (selectedKelurahanFilter === "Semua") return "Seluruh 7 Kelurahan";
+    return formatPatientKelurahan(selectedKelurahanFilter);
+  }, [selectedKelurahanFilter]);
+
+  // 3) Statistik dihitung STRICT dari completeRegionList (100% sinkron dengan chip & daftar utama)
   const stats = useMemo(() => {
-    const total = statsBaseList.length;
-    const aktif = statsBaseList.filter((p) => p.statusPemantauan === "Dalam Pemantauan (Aktif)").length;
-    const dueCount = statsBaseList.filter((p) => isDueVarOrAnimal(p)).length;
-    const perluVar = dueCount; // Identik dengan jumlah filter Jatuh Tempo VAR / Hewan
-    const selesai = statsBaseList.filter((p) => p.statusPemantauan === "Selesai Observasi (14 Hari)").length;
-    const newCount = statsBaseList.filter((p) => checkPatientNotificationBadge(p).isNew).length;
+    const total = completeRegionList.length;
+    const aktif = completeRegionList.filter(
+      (p) => p.statusPemantauan === "Dalam Pemantauan (Aktif)" && !getAnimalConditionInfo(p).isAbnormal
+    ).length;
+    const dueCount = completeRegionList.filter((p) => isDueVarOrAnimal(p)).length;
+    const perluVar = dueCount;
+    const selesai = completeRegionList.filter(
+      (p) => p.statusPemantauan === "Selesai Observasi (14 Hari)" && !getAnimalConditionInfo(p).isAbnormal
+    ).length;
+    const newCount = completeRegionList.filter((p) => checkPatientNotificationBadge(p).isNew).length;
+    const incomplete = incompleteRegionList.length;
 
-    return { total, aktif, perluVar, selesai, dueCount, newCount };
-  }, [statsBaseList]);
+    return { total, aktif, perluVar, selesai, dueCount, newCount, incomplete };
+  }, [completeRegionList, incompleteRegionList]);
 
-  // Daftar pasien yang ditampilkan (dengan quickFilter + sorting Prioritas / Terbaru / Terlama / Nama A-Z)
+  // 4) Daftar utama yang ditampilkan (hanya dari completeRegionList, urut prioritas klinis 6 tingkat)
   const displayedPatients = useMemo(() => {
-    let list = [...baseFilteredPatients];
+    if (quickFilter === "incomplete") return [];
 
-    if (quickFilter === "due") {
-      list = list.filter((p) => isValidStatsRecord(p) && isDueVarOrAnimal(p));
-    } else if (quickFilter === "new") {
-      list = list.filter((p) => isValidStatsRecord(p) && checkPatientNotificationBadge(p).isNew);
+    let list = [...completeRegionList];
+
+    if (statusFilter !== "Semua") {
+      list = list.filter((p) => {
+        if (statusFilter === "Selesai Observasi (14 Hari)") {
+          return p.statusPemantauan === statusFilter && !getAnimalConditionInfo(p).isAbnormal;
+        }
+        return p.statusPemantauan === statusFilter;
+      });
     }
 
-    const getPriorityRank = (p: PatientMonitoringItem): number => {
-      if (!isValidStatsRecord(p)) return 4; // Data kosong / TEST di paling bawah (khusus cleanup)
+    if (quickFilter === "due") {
+      list = list.filter((p) => isDueVarOrAnimal(p));
+    } else if (quickFilter === "aktif") {
+      list = list.filter(
+        (p) => p.statusPemantauan === "Dalam Pemantauan (Aktif)" && !getAnimalConditionInfo(p).isAbnormal
+      );
+    } else if (quickFilter === "selesai") {
+      list = list.filter(
+        (p) => p.statusPemantauan === "Selesai Observasi (14 Hari)" && !getAnimalConditionInfo(p).isAbnormal
+      );
+    } else if (quickFilter === "new") {
+      list = list.filter((p) => checkPatientNotificationBadge(p).isNew);
+    }
+
+    const getPriorityMeta = (
+      p: PatientMonitoringItem
+    ): { rank: number; obsDay: number; isLate: number; ts: number } => {
+      const access = evaluatePatientCorrectionAccess(p, currentUser);
+      const obsDay = access.progressDays;
+      const animalInfo = getAnimalConditionInfo(p);
       const badge = checkPatientNotificationBadge(p);
-      if (badge.isDue || isDueVarOrAnimal(p)) return 0; // (a) Terlambat / Jatuh Tempo hari ini
-      if (p.statusPemantauan === "Selesai Observasi (14 Hari)") return 3; // (d) Selesai paling bawah
-      if (p.statusPemantauan === "Dalam Pemantauan (Aktif)" && !badge.isNew) return 1; // (b) Aktif urut hari terkecil
-      if (badge.isNew) return 2; // (c) Pasien Baru
-      return 1;
+      const isLate = (badge.dueLabel || "").includes("Terlambat") ? 0 : 1;
+      const ts = getPatientTimestamp(p);
+
+      // (a) Hewan sakit, mati, positif, atau hilang/kabur dalam masa observasi
+      if (animalInfo.isAbnormal) {
+        return { rank: 0, obsDay, isLate: 0, ts };
+      }
+      // (b) VAR jatuh tempo hari ini atau terlambat (data lengkap)
+      if (isDueVarOrAnimal(p)) {
+        return { rank: 1, obsDay, isLate, ts };
+      }
+      // (e) Selesai Observasi & masih masa koreksi vs (f) Selesai & terkunci
+      if (p.statusPemantauan === "Selesai Observasi (14 Hari)") {
+        return { rank: access.isExpired ? 5 : 4, obsDay, isLate: 1, ts };
+      }
+      // (c) Observasi aktif hari ke-12 sampai 14
+      if (obsDay >= 12 && obsDay <= 14) {
+        return { rank: 2, obsDay, isLate: 1, ts };
+      }
+      // (d) Observasi aktif lainnya — hari observasi terbesar di atas
+      return { rank: 3, obsDay, isLate: 1, ts };
     };
 
     list.sort((a, b) => {
@@ -492,40 +684,56 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         return (a.namaKorban || "").localeCompare(b.namaKorban || "", "id", { sensitivity: "base" });
       }
 
-      // Default: Prioritas
-      const rankA = getPriorityRank(a);
-      const rankB = getPriorityRank(b);
-      if (rankA !== rankB) return rankA - rankB;
+      // Default: Prioritas (a -> b -> c -> d -> e -> f)
+      const metaA = getPriorityMeta(a);
+      const metaB = getPriorityMeta(b);
+      if (metaA.rank !== metaB.rank) return metaA.rank - metaB.rank;
 
-      if (rankA === 0) {
-        const badgeA = checkPatientNotificationBadge(a);
-        const badgeB = checkPatientNotificationBadge(b);
-        const lateA = (badgeA.dueLabel || "").includes("Terlambat") ? 0 : 1;
-        const lateB = (badgeB.dueLabel || "").includes("Terlambat") ? 0 : 1;
-        if (lateA !== lateB) return lateA - lateB;
+      if (metaA.rank === 1 && metaA.isLate !== metaB.isLate) {
+        return metaA.isLate - metaB.isLate;
       }
 
-      if (rankA === 1) {
-        return calculateObservationDay(a) - calculateObservationDay(b);
+      if ((metaA.rank === 2 || metaA.rank === 3) && metaA.obsDay !== metaB.obsDay) {
+        return metaB.obsDay - metaA.obsDay; // Hari observasi terbesar di atas
       }
 
-      return getPatientTimestamp(b) - getPatientTimestamp(a);
+      return metaB.ts - metaA.ts;
     });
 
     return list;
-  }, [baseFilteredPatients, quickFilter, sortBy]);
+  }, [completeRegionList, statusFilter, quickFilter, sortBy, currentUser]);
+
+  const handleSelectQuickFilter = (next: "all" | "due" | "aktif" | "selesai" | "new" | "incomplete") => {
+    setQuickFilter(next);
+    if (next !== "all") {
+      setStatusFilter("Semua");
+    }
+    if (next === "incomplete") {
+      setIsIncompleteOpen(true);
+      setTimeout(() => {
+        document.getElementById("section-incomplete-patients")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+    }
+  };
+
+  const activeAdvancedFilterCount =
+    (statusFilter !== "Semua" ? 1 : 0) +
+    (sortBy !== "priority" ? 1 : 0) +
+    (currentUser.isKoordinator && selectedKelurahanFilter !== "Semua" ? 1 : 0);
 
   const handleDeleteConfirmed = async (id_kasus: string) => {
+    const honestMessage =
+      "Data dihapus dari tampilan. Tarik data ulang untuk memastikan data juga hilang dari Spreadsheet.";
     try {
       await deletePatientById(id_kasus, webAppUrl);
       onRefreshPatients();
-      setToastMessage(`Data kasus ${id_kasus} berhasil dihapus dari sistem pemantauan dan disinkronkan ke Google Spreadsheet.`);
-      setTimeout(() => setToastMessage(""), 5000);
+      setToastMessage(honestMessage);
+      setTimeout(() => setToastMessage(""), 6000);
     } catch (err) {
       console.error("Gagal menghapus pasien dari layar:", err);
       onRefreshPatients();
-      setToastMessage(`Data pasien ${id_kasus} telah dihapus dari tampilan layar.`);
-      setTimeout(() => setToastMessage(""), 4000);
+      setToastMessage(honestMessage);
+      setTimeout(() => setToastMessage(""), 6000);
     }
   };
 
@@ -550,38 +758,49 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   }, [selectedPatientForDetail, patientsList]);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-3 sm:space-y-6 pb-20 sm:pb-0 animate-in fade-in duration-200">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-xs font-bold text-emerald-800 flex items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-2">
+        <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 sm:p-4 text-xs font-bold text-emerald-800 flex items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-2 min-w-0">
             <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
-            <span>{toastMessage}</span>
+            <span className="break-words">{toastMessage}</span>
           </div>
           <button
             onClick={() => setToastMessage("")}
-            className="text-emerald-600 hover:text-emerald-800 text-sm font-black"
+            className="text-emerald-600 hover:text-emerald-800 text-sm font-black shrink-0"
+            aria-label="Tutup pesan"
           >
             ×
           </button>
         </div>
       )}
 
-      {/* 1. Kartu Profil Petugas Ringkas 1 Baris (tanpa NIP & tanpa tombol duplikat) */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+      {/* 1. Kartu Profil Petugas Ringkas 1 Baris (dipadatkan di HP) */}
+      <div className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
         <button
           id="btn-toggle-profile-panel"
           type="button"
           onClick={() => setIsProfilePanelOpen((prev) => !prev)}
-          className="w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50/70 transition cursor-pointer"
+          className="w-full px-3 py-2 sm:px-4 sm:py-3 flex items-center justify-between gap-2 sm:gap-2.5 text-left hover:bg-slate-50/70 transition cursor-pointer min-h-[42px] sm:min-h-0"
           aria-expanded={isProfilePanelOpen}
         >
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="h-9 w-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
-              <UserCheck size={18} />
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+            <div className="h-7 w-7 sm:h-9 sm:w-9 rounded-lg sm:rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
+              <UserCheck size={15} className="sm:hidden" />
+              <UserCheck size={18} className="hidden sm:block" />
             </div>
-            <div className="flex items-center gap-2 min-w-0 flex-wrap sm:flex-nowrap">
-              <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+            {/* Mobile: 1 baris ringkas */}
+            <div className="sm:hidden flex items-center gap-1.5 min-w-0 flex-1 text-[12px] whitespace-nowrap overflow-hidden">
+              <span className="font-bold text-slate-900 truncate">{currentUser.nama.split(",")[0]}</span>
+              <span className="text-slate-400 shrink-0">•</span>
+              <span className="font-semibold text-blue-700 shrink-0">
+                {currentUser.isKoordinator ? "Admin" : `PJ ${currentUser.kelurahan}`}
+              </span>
+            </div>
+            {/* Desktop/Tablet: tetap seperti semula */}
+            <div className="hidden sm:flex items-center gap-2 min-w-0 flex-nowrap">
+              <span className="text-sm font-bold text-slate-900 truncate">
                 {currentUser.nama}
               </span>
               <span
@@ -598,7 +817,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
 
           <div className="flex items-center gap-1.5 shrink-0 text-slate-500">
             <span className="hidden sm:inline text-[11px] font-semibold">Profil</span>
-            <Settings size={16} className="text-slate-600" />
+            <Settings size={15} className="text-slate-600" />
             {isProfilePanelOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </div>
         </button>
@@ -654,8 +873,63 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         )}
       </div>
 
-      {/* 2. KPI Summary Statistics Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* 2a. Mobile KPI Strip (1 baris geser menyamping, bisa diketuk untuk memfilter) */}
+      <div className="sm:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button
+          type="button"
+          onClick={() => handleSelectQuickFilter("all")}
+          className={`shrink-0 px-3 py-1.5 rounded-xl border text-[12px] font-bold whitespace-nowrap transition cursor-pointer flex items-center gap-1 ${
+            quickFilter === "all" && statusFilter === "Semua"
+              ? "bg-slate-900 text-white border-slate-900 shadow-2xs"
+              : "bg-white text-slate-700 border-slate-200"
+          }`}
+        >
+          <span className={quickFilter === "all" && statusFilter === "Semua" ? "text-slate-200 font-semibold" : "text-slate-500 font-semibold"}>Total</span>
+          <span>{stats.total}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSelectQuickFilter("aktif")}
+          className={`shrink-0 px-3 py-1.5 rounded-xl border text-[12px] font-bold whitespace-nowrap transition cursor-pointer flex items-center gap-1 ${
+            quickFilter === "aktif"
+              ? "bg-blue-600 text-white border-blue-600 shadow-2xs"
+              : "bg-blue-50/70 text-blue-800 border-blue-200"
+          }`}
+        >
+          <span>Observasi</span>
+          <span>{stats.aktif}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSelectQuickFilter("due")}
+          className={`shrink-0 px-3 py-1.5 rounded-xl border text-[12px] font-bold whitespace-nowrap transition cursor-pointer flex items-center gap-1 ${
+            quickFilter === "due"
+              ? "bg-amber-600 text-white border-amber-600 shadow-2xs"
+              : "bg-amber-50/80 text-amber-800 border-amber-200"
+          }`}
+        >
+          <span>VAR Tempo</span>
+          <span>{stats.perluVar}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSelectQuickFilter("selesai")}
+          className={`shrink-0 px-3 py-1.5 rounded-xl border text-[12px] font-bold whitespace-nowrap transition cursor-pointer flex items-center gap-1 ${
+            quickFilter === "selesai"
+              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
+              : "bg-emerald-50/80 text-emerald-800 border-emerald-200"
+          }`}
+        >
+          <span>Selesai</span>
+          <span>{stats.selesai}</span>
+        </button>
+      </div>
+
+      {/* 2b. Desktop/Tablet KPI Summary Statistics Cards (tidak berubah) */}
+      <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Pasien */}
         <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs flex items-center justify-between">
           <div>
@@ -666,7 +940,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               {stats.total}
             </div>
             <span className="text-[10px] text-slate-500 font-medium">
-              {currentUser.isKoordinator ? "Seluruh 7 Kelurahan" : `Kel. ${currentUser.kelurahan}`}
+              {activeRegionLabel}
             </span>
           </div>
           <div className="h-11 w-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -730,8 +1004,8 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
       </div>
 
       {/* 3. Sticky Filter & Search Toolbar */}
-      <div className="sticky top-0 z-20 rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-xs p-3 sm:p-4 shadow-sm space-y-2.5">
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2">
+      <div className="sticky top-0 z-20 rounded-xl sm:rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-xs p-2.5 sm:p-4 shadow-sm space-y-2 sm:space-y-2.5">
+        <div className="flex flex-row items-center justify-between gap-2">
           {/* Search Input */}
           <div className="relative flex-1 min-w-0">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -740,8 +1014,8 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama, ID Kasus, NIK, hewan..."
-              className="w-full pl-9 pr-14 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
+              placeholder="Cari nama pasien"
+              className="w-full pl-9 pr-12 py-2 rounded-xl border border-slate-300 bg-white text-[16px] sm:text-sm text-slate-800 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition min-h-[42px] sm:min-h-0"
             />
             {searchQuery && (
               <button
@@ -754,17 +1028,17 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             )}
           </div>
 
-          {/* Action Buttons: Tarik Data Sheets, Refresh, Input Pasien Baru */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
+          {/* Action Buttons: 1 Tarik Data di HP; Refresh + Input Pasien Baru tampil di Desktop/Tablet */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               id="btn-sync-sheets-dashboard"
               type="button"
               onClick={handleSyncFromGoogleSheets}
               disabled={isSyncingSheets}
-              className="flex-1 sm:flex-none px-2.5 sm:px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 text-[11px] sm:text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-2 min-h-[42px] sm:min-h-0 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 text-[12px] sm:text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
               title="Tarik seluruh data laporan terbaru dari Google Spreadsheet ke sistem pemantauan"
             >
-              <RefreshCw size={13} className={`text-emerald-700 shrink-0 ${isSyncingSheets ? "animate-spin" : ""}`} />
+              <RefreshCw size={14} className={`text-emerald-700 shrink-0 ${isSyncingSheets ? "animate-spin" : ""}`} />
               <span>{isSyncingSheets ? "Sinkron..." : "Tarik Data"}</span>
             </button>
 
@@ -772,12 +1046,12 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               id="btn-refresh-monitoring-data"
               type="button"
               onClick={onRefreshPatients}
-              className="p-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+              className="hidden sm:flex p-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer items-center gap-1.5 whitespace-nowrap"
               title="Perbarui tampilan daftar data"
               aria-label="Refresh daftar pasien"
             >
               <RefreshCw size={13} />
-              <span className="hidden sm:inline">Refresh</span>
+              <span>Refresh</span>
             </button>
 
             {isAdminUser && (
@@ -785,7 +1059,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                 id="btn-dashboard-new-patient"
                 type="button"
                 onClick={onNewInputCase}
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white px-3 sm:px-4 py-2 text-[11px] sm:text-xs font-bold transition shadow-xs cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white px-4 py-2 text-xs font-bold transition shadow-xs cursor-pointer whitespace-nowrap"
               >
                 <PlusCircle size={14} className="shrink-0" />
                 <span>Input Pasien Baru</span>
@@ -794,12 +1068,80 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
           </div>
         </div>
 
-        {/* Quick Filter Buttons, Dropdown Filter & Sort */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+        {/* Keterangan waktu tarik data terakhir khusus HP */}
+        <div className="sm:hidden text-[11px] text-slate-500 font-medium px-0.5 -mt-0.5">
+          Terakhir ditarik: {lastSyncedAt || "Belum ditarik"}
+        </div>
+
+        {/* Mobile Quick Filter Chips (1 baris horizontal scrollable) */}
+        <div className="flex sm:hidden items-center gap-1.5 overflow-x-auto no-scrollbar pt-1.5 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => handleSelectQuickFilter("all")}
+            className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap ${
+              quickFilter === "all"
+                ? "bg-slate-900 text-white shadow-2xs"
+                : "bg-slate-100 text-slate-700"
+            }`}
+          >
+            Semua ({stats.total})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectQuickFilter("due")}
+            className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap ${
+              quickFilter === "due"
+                ? "bg-amber-600 text-white shadow-2xs"
+                : "bg-amber-50 text-amber-800 border border-amber-200"
+            }`}
+          >
+            Jatuh Tempo ({stats.dueCount})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectQuickFilter("aktif")}
+            className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap ${
+              quickFilter === "aktif"
+                ? "bg-blue-600 text-white shadow-2xs"
+                : "bg-blue-50 text-blue-800 border border-blue-200"
+            }`}
+          >
+            Observasi ({stats.aktif})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectQuickFilter("selesai")}
+            className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap ${
+              quickFilter === "selesai"
+                ? "bg-emerald-600 text-white shadow-2xs"
+                : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+            }`}
+          >
+            Selesai ({stats.selesai})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectQuickFilter("incomplete")}
+            className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap ${
+              quickFilter === "incomplete"
+                ? "bg-rose-600 text-white shadow-2xs"
+                : "bg-rose-50 text-rose-800 border border-rose-200"
+            }`}
+          >
+            Belum Lengkap ({stats.incomplete})
+          </button>
+        </div>
+
+        {/* Desktop Quick Filter Buttons, Dropdown Filter & Sort (tetap seperti semula) */}
+        <div className="hidden sm:flex flex-col lg:flex-row lg:items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setQuickFilter("all")}
+              onClick={() => handleSelectQuickFilter("all")}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                 quickFilter === "all"
                   ? "bg-slate-900 text-white shadow-xs"
@@ -811,7 +1153,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
 
             <button
               type="button"
-              onClick={() => setQuickFilter("due")}
+              onClick={() => handleSelectQuickFilter("due")}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                 quickFilter === "due"
                   ? "bg-amber-600 text-white shadow-xs"
@@ -824,7 +1166,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
 
             <button
               type="button"
-              onClick={() => setQuickFilter("new")}
+              onClick={() => handleSelectQuickFilter("new")}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                 quickFilter === "new"
                   ? "bg-blue-600 text-white shadow-xs"
@@ -869,7 +1211,10 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               <select
                 id="filter-status-select"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  if (quickFilter === "incomplete") setQuickFilter("all");
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
                 aria-label="Filter Status"
               >
@@ -900,37 +1245,71 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
           </div>
         </div>
 
-        {/* Baris Hasil Filter (Selalu Tampil) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 font-medium pt-1">
-          <span>
-            Menampilkan <b className="text-slate-900">{displayedPatients.length}</b> dari <b className="text-slate-900">{baseFilteredPatients.length}</b> pasien
-            {selectedKelurahanFilter !== "Semua" && ` • ${formatPatientKelurahan(selectedKelurahanFilter)}`}
-            {statusFilter !== "Semua" && ` • ${statusFilter}`}
-            {quickFilter === "due" && " • Jatuh Tempo VAR / Hewan"}
-            {quickFilter === "new" && " • Pasien Baru"}
+        {/* Baris Hasil Filter (HP: gabung dengan 1 tombol Filter & Urut; Desktop: seperti semula) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 font-medium pt-0.5 sm:pt-1">
+          <span className="min-w-0">
+            {quickFilter === "incomplete" ? (
+              <>
+                Menampilkan <b className="text-slate-900">{incompleteRegionList.length}</b> data belum lengkap
+              </>
+            ) : (
+              <>
+                Menampilkan <b className="text-slate-900">{displayedPatients.length}</b> dari <b className="text-slate-900">{completeRegionList.length}</b> pasien
+              </>
+            )}
+            <span className="hidden sm:inline">
+              {selectedKelurahanFilter !== "Semua" && ` • ${formatPatientKelurahan(selectedKelurahanFilter)}`}
+              {statusFilter !== "Semua" && ` • ${statusFilter}`}
+              {quickFilter === "due" && " • Jatuh Tempo VAR / Hewan"}
+              {quickFilter === "aktif" && " • Observasi Aktif"}
+              {quickFilter === "selesai" && " • Selesai Observasi Aman"}
+              {quickFilter === "new" && " • Pasien Baru"}
+            </span>
           </span>
 
-          {(selectedKelurahanFilter !== (currentUser.isKoordinator ? "Semua" : currentUser.kelurahan) ||
-            statusFilter !== "Semua" ||
-            quickFilter !== "all" ||
-            searchQuery.trim() !== "") && (
+          <div className="flex items-center gap-2 shrink-0">
+            {(selectedKelurahanFilter !== (currentUser.isKoordinator ? "Semua" : currentUser.kelurahan) ||
+              statusFilter !== "Semua" ||
+              quickFilter !== "all" ||
+              searchQuery.trim() !== "") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedKelurahanFilter(currentUser.isKoordinator ? "Semua" : currentUser.kelurahan);
+                  setStatusFilter("Semua");
+                  setQuickFilter("all");
+                  setSearchQuery("");
+                }}
+                className="underline text-blue-700 hover:text-blue-900 font-bold shrink-0 cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+
             <button
+              id="btn-mobile-filter-sort"
               type="button"
-              onClick={() => {
-                setSelectedKelurahanFilter(currentUser.isKoordinator ? "Semua" : currentUser.kelurahan);
-                setStatusFilter("Semua");
-                setQuickFilter("all");
-                setSearchQuery("");
-              }}
-              className="underline text-blue-700 hover:text-blue-900 font-bold shrink-0 cursor-pointer"
+              onClick={() => setIsFilterSheetOpen(true)}
+              className={`sm:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap min-h-[34px] ${
+                activeAdvancedFilterCount > 0
+                  ? "bg-blue-50 text-blue-800 border-blue-300"
+                  : "bg-slate-50 text-slate-700 border-slate-300"
+              }`}
             >
-              Reset Filter
+              <SlidersHorizontal size={13} className="shrink-0" />
+              <span>Filter & Urut</span>
+              {activeAdvancedFilterCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-black">
+                  {activeAdvancedFilterCount}
+                </span>
+              )}
             </button>
-          )}
+          </div>
         </div>
       </div>
 
-      {/* 4. Table & Cards of Monitored Patients */}
+      {/* 4. Table & Cards of Monitored Patients (disembunyikan saat tab Belum Lengkap dipilih di HP) */}
+      {quickFilter !== "incomplete" && (
       <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-visible md:overflow-hidden">
 
         {displayedPatients.length === 0 ? (
@@ -945,7 +1324,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               <p className="text-xs text-slate-500 max-w-md mx-auto">
                 {searchQuery
                   ? `Tidak ditemukan pasien dengan kata kunci "${searchQuery}" pada filter saat ini.`
-                  : "Belum ada rekam pemantauan pasien di wilayah kerja ini."}
+                  : "Belum ada rekam pemantauan pasien lengkap di wilayah kerja ini."}
               </p>
             </div>
             {isAdminUser && (
@@ -1089,7 +1468,9 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                             <div className="w-28 h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60 shadow-inner">
                               <div
                                 className={`h-full rounded-full transition-all duration-300 ${
-                                  obsDay >= 14 || access.isCompleted
+                                  getAnimalConditionInfo(patient).isAbnormal
+                                    ? getAnimalConditionInfo(patient).barClassName
+                                    : obsDay >= 14 || access.isCompleted
                                     ? "bg-emerald-500"
                                     : "bg-blue-600"
                                 }`}
@@ -1103,7 +1484,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                       {/* Status Pemantauan & Masa Koreksi Badge */}
                       <td className="py-3.5 px-4 align-top space-y-1">
                         {(() => {
-                          const st = getStatusBadgeInfo(patient.statusPemantauan);
+                          const st = getEffectiveStatusBadge(patient);
                           return (
                             <span
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${st.className}`}
@@ -1247,149 +1628,181 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               </table>
             </div>
 
-            {/* Mobile / Tablet Cards View (maks. 4 tombol 1 baris, Hapus & Buka Kunci di menu titik tiga) */}
+            {/* Mobile Cards View (ringkas: 2 tombol besar Update & Detail, Form PE/Cetak/Buka Kunci/Hapus di menu titik tiga) */}
             <div className="md:hidden divide-y divide-slate-200">
               {displayedPatients.map((patient) => {
                 const age = formatPatientAge(patient.umurKorban);
-                const statusBadge = getStatusBadgeInfo(patient.statusPemantauan);
+                const animalInfo = getAnimalConditionInfo(patient);
+                const statusBadge = getEffectiveStatusBadge(patient);
                 const notifBadge = checkPatientNotificationBadge(patient);
                 const access = evaluatePatientCorrectionAccess(patient, currentUser);
                 const obsDay = access.progressDays;
                 const percent = Math.min(100, Math.round((obsDay / 14) * 100));
                 const isMenuOpen = openCardMenuId === patient.id_kasus;
-                const hasMenuItems = canDelete || (isAdminKoordinator && access.isExpired);
+                const isLocked = !access.canEdit;
 
                 return (
-                  <div key={patient.id_kasus} className="p-3.5 space-y-2.5 relative">
-                    {/* Baris atas: ID Kasus + Status Badge + Menu Titik Tiga */}
+                  <div key={patient.id_kasus} className="p-3.5 space-y-2 relative">
+                    {/* Baris atas: Nama tegas (+ ID kecil di bawah) | Status badge + Menu 3 titik */}
                     <div className="flex items-start justify-between gap-2">
-                      <span className="font-mono text-[11px] font-bold text-slate-900 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded truncate max-w-[155px]">
-                        {patient.id_kasus}
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="text-[15px] font-bold text-slate-900 leading-snug break-words">
+                            {patient.namaKorban && patient.namaKorban.trim()
+                              ? patient.namaKorban
+                              : "Nama belum diisi"}
+                          </h4>
+                          {notifBadge.isDue && !animalInfo.isAbnormal && (
+                            <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md inline-flex items-center gap-0.5">
+                              <Clock size={10} className="shrink-0" />
+                              <span>{notifBadge.dueLabel || "Jatuh Tempo"}</span>
+                            </span>
+                          )}
+                          {!notifBadge.isDue && !animalInfo.isAbnormal && notifBadge.isNew && (
+                            <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center gap-0.5">
+                              <Sparkles size={10} className="shrink-0" />
+                              <span>Baru</span>
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-[11px] font-medium text-slate-500 block mt-0.5 break-all">
+                          {patient.id_kasus}
+                        </span>
+                      </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-start gap-1 shrink-0 max-w-[52%]">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap ${statusBadge.className}`}
+                          className={`inline-flex items-center px-2 py-1 rounded-lg text-[10.5px] font-bold border leading-tight text-right ${statusBadge.className}`}
                         >
                           {statusBadge.label}
                         </span>
 
-                        {hasMenuItems && (
-                          <div className="relative">
-                            <button
-                              id={`btn-card-menu-${patient.id_kasus}`}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOpenCardMenuId(isMenuOpen ? null : patient.id_kasus);
-                              }}
-                              className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
-                              aria-label="Menu lainnya"
-                              aria-expanded={isMenuOpen}
+                        <div className="relative shrink-0 -mr-1.5 -mt-1">
+                          <button
+                            id={`btn-card-menu-${patient.id_kasus}`}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenCardMenuId(isMenuOpen ? null : patient.id_kasus);
+                            }}
+                            className="min-w-[40px] min-h-[40px] rounded-xl hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                            aria-label="Menu lainnya"
+                            aria-expanded={isMenuOpen}
+                          >
+                            <MoreVertical size={18} />
+                          </button>
+
+                          {isMenuOpen && (
+                            <div
+                              className="absolute right-0 top-full mt-0.5 z-30 w-48 rounded-xl border border-slate-200 bg-white shadow-xl py-1.5"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              <MoreVertical size={16} />
-                            </button>
-
-                            {isMenuOpen && (
-                              <div
-                                className="absolute right-0 top-full mt-1 z-30 w-44 rounded-xl border border-slate-200 bg-white shadow-lg py-1"
-                                onClick={(e) => e.stopPropagation()}
+                              <button
+                                id={`btn-edit-full-mob-${patient.id_kasus}`}
+                                type="button"
+                                onClick={() => {
+                                  setOpenCardMenuId(null);
+                                  requestEditPatient(patient, "form");
+                                }}
+                                className={`w-full px-3.5 py-2.5 text-left text-[13px] font-bold flex items-center gap-2.5 cursor-pointer min-h-[44px] ${
+                                  access.canEdit
+                                    ? "text-blue-700 hover:bg-blue-50"
+                                    : "text-slate-500 hover:bg-slate-50"
+                                }`}
                               >
-                                {isAdminKoordinator && access.isExpired && (
-                                  <button
-                                    id={`btn-unlock-7d-mob-${patient.id_kasus}`}
-                                    type="button"
-                                    disabled={unlockingPatientId === patient.id_kasus}
-                                    onClick={() => {
-                                      setOpenCardMenuId(null);
-                                      handleAdminUnlock7Days(patient);
-                                    }}
-                                    className="w-full px-3 py-2 text-left text-xs font-bold text-indigo-700 hover:bg-indigo-50 flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                                  >
-                                    <Unlock size={14} className="shrink-0" />
-                                    <span>Buka Kunci 7 Hari</span>
-                                  </button>
+                                {access.canEdit ? (
+                                  <Edit3 size={15} className="shrink-0" />
+                                ) : (
+                                  <Lock size={15} className="shrink-0" />
                                 )}
-                                {canDelete && (
-                                  <button
-                                    id={`btn-delete-patient-mob-${patient.id_kasus}`}
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenCardMenuId(null);
-                                      setSelectedPatientForDelete(patient);
-                                    }}
-                                    className="w-full px-3 py-2 text-left text-xs font-bold text-rose-700 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
-                                  >
-                                    <Trash2 size={14} className="shrink-0" />
-                                    <span>Hapus Data</span>
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )}
+                                <span>Form PE</span>
+                              </button>
+
+                              {onPrintPatientCase && (
+                                <button
+                                  id={`btn-print-patient-mob-${patient.id_kasus}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenCardMenuId(null);
+                                    onPrintPatientCase(patient);
+                                  }}
+                                  className="w-full px-3.5 py-2.5 text-left text-[13px] font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2.5 cursor-pointer min-h-[44px]"
+                                >
+                                  <Printer size={15} className="shrink-0" />
+                                  <span>Cetak</span>
+                                </button>
+                              )}
+
+                              {isAdminKoordinator && access.isExpired && (
+                                <button
+                                  id={`btn-unlock-7d-mob-${patient.id_kasus}`}
+                                  type="button"
+                                  disabled={unlockingPatientId === patient.id_kasus}
+                                  onClick={() => {
+                                    setOpenCardMenuId(null);
+                                    handleAdminUnlock7Days(patient);
+                                  }}
+                                  className="w-full px-3.5 py-2.5 text-left text-[13px] font-bold text-indigo-700 hover:bg-indigo-50 flex items-center gap-2.5 cursor-pointer disabled:opacity-50 min-h-[44px]"
+                                >
+                                  <Unlock size={15} className="shrink-0" />
+                                  <span>Buka Kunci 7 Hari</span>
+                                </button>
+                              )}
+
+                              {canDelete && (
+                                <button
+                                  id={`btn-delete-patient-mob-${patient.id_kasus}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenCardMenuId(null);
+                                    setSelectedPatientForDelete(patient);
+                                  }}
+                                  className="w-full px-3.5 py-2.5 text-left text-[13px] font-bold text-rose-700 hover:bg-rose-50 flex items-center gap-2.5 cursor-pointer border-t border-slate-100 mt-1 pt-2.5 min-h-[44px]"
+                                >
+                                  <Trash2 size={15} className="shrink-0" />
+                                  <span>Hapus Data</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    {/* Nama, Umur, Kelurahan, HPR */}
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="text-sm font-bold text-slate-900 break-words">
-                          {patient.namaKorban && patient.namaKorban.trim()
-                            ? patient.namaKorban
-                            : "Nama belum diisi"}
-                        </h4>
-                        {notifBadge.isDue && (
-                          <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md inline-flex items-center gap-0.5">
-                            <Clock size={10} className="shrink-0" />
-                            <span>{notifBadge.dueLabel || "Jatuh Tempo"}</span>
-                          </span>
-                        )}
-                        {!notifBadge.isDue && notifBadge.isNew && (
-                          <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center gap-0.5">
-                            <Sparkles size={10} className="shrink-0" />
-                            <span>Pasien Baru</span>
-                          </span>
-                        )}
-                      </div>
+                    {/* Baris ringkas: umur • kelurahan • spesies hewan */}
+                    <p className="text-[12.5px] text-slate-600 leading-snug">
+                      <span className={age.isMissing ? "text-amber-700 font-semibold" : ""}>
+                        {age.text}
+                      </span>
+                      {" • "}
+                      <span className="font-semibold text-slate-800">{formatPatientKelurahan(patient.kelurahan)}</span>
+                      {" • "}
+                      <span>{patient.spesiesHPR || "HPR belum diisi"}</span>
+                    </p>
 
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        <span className={age.isMissing ? "text-amber-700 font-semibold" : ""}>
-                          {age.text}
-                        </span>
-                        {" • "}
-                        <b className="text-slate-700">{formatPatientKelurahan(patient.kelurahan)}</b>
-                      </p>
-
-                      <p className="text-xs text-slate-600 mt-0.5">
-                        HPR: <b>{patient.spesiesHPR || "-"}</b>
-                        {patient.statusHewanObservasi ? ` (${patient.statusHewanObservasi})` : ""}
-                      </p>
-                    </div>
-
-                    {/* Badge Masa Koreksi / Terkunci / Buka Kunci Admin */}
+                    {/* Baris kejadian / selesai / koreksi / terkunci */}
                     {(access.statusBadgeType !== "none" || access.isUnlockedByAdmin) && (
                       <div className="flex flex-col gap-1">
                         {access.statusBadgeType === "missing_date" && (
-                          <span className="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[10.5px] font-bold">
+                          <span className="inline-flex items-center gap-1.5 w-fit px-2 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold leading-snug">
                             <AlertTriangle size={12} className="shrink-0" />
                             <span>{access.statusBadgeText}</span>
                           </span>
                         )}
                         {access.statusBadgeType === "locked" && (
-                          <span className="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 border border-slate-300 text-[10.5px] font-bold">
-                            <Lock size={11} className="shrink-0" />
+                          <span className="inline-flex items-start gap-1.5 w-fit px-2 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold leading-snug">
+                            <Lock size={11} className="shrink-0 mt-0.5" />
                             <span>{access.statusBadgeText}</span>
                           </span>
                         )}
                         {(access.statusBadgeType === "window_open" || access.statusBadgeType === "last_day") && (
-                          <span className="inline-flex items-start gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[10.5px] font-semibold leading-snug">
-                            <Clock size={11} className="shrink-0 mt-0.5" />
+                          <span className="inline-flex items-start gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-semibold leading-snug">
+                            <Clock size={12} className="shrink-0 mt-0.5 text-amber-700" />
                             <span>{access.statusBadgeText}</span>
                           </span>
                         )}
                         {access.isUnlockedByAdmin && access.unlockInfo && (
-                          <span className="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                          <span className="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] font-semibold">
                             <Unlock size={10} className="shrink-0" />
                             <span>
                               Dibuka s.d. {formatShortIndoDate(access.unlockInfo.untilYmd)} oleh {access.unlockInfo.by}
@@ -1400,7 +1813,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                     )}
 
                     {/* Progress Observasi */}
-                    <div className="bg-slate-50 rounded-xl p-2.5 space-y-1 border border-slate-100">
+                    <div className="bg-slate-50 rounded-xl px-2.5 py-2 space-y-1 border border-slate-100">
                       <div className="flex justify-between text-[11px] font-bold text-slate-700">
                         <span>
                           {access.isIncidentDateMissing
@@ -1414,7 +1827,9 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                       <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${
-                            obsDay >= 14 || access.isCompleted
+                            animalInfo.isAbnormal
+                              ? animalInfo.barClassName
+                              : obsDay >= 14 || access.isCompleted
                               ? "bg-emerald-500"
                               : "bg-blue-600"
                           }`}
@@ -1423,52 +1838,37 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                       </div>
                     </div>
 
-                    {/* Maks. 4 Tombol Aksi Mobile (1 baris, tidak pecah, tidak terpotong di 320px-430px) */}
-                    <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-slate-100">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPatientForDetail(patient)}
-                        className="w-full min-w-0 px-1 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
-                      >
-                        <Eye size={12} className="shrink-0" />
-                        <span>Detail</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => requestEditPatient(patient, "form")}
-                        className={`w-full min-w-0 px-1 py-2 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
-                          access.canEdit
-                            ? "bg-blue-50 hover:bg-blue-100 text-blue-700"
-                            : "bg-slate-100 hover:bg-slate-200 text-slate-400 border border-slate-200"
-                        }`}
-                      >
-                        {access.canEdit ? <Edit3 size={12} className="shrink-0" /> : <Lock size={11} className="shrink-0" />}
-                        <span>Form PE</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onPrintPatientCase && onPrintPatientCase(patient)}
-                        disabled={!onPrintPatientCase}
-                        className="w-full min-w-0 px-1 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 text-emerald-700 text-[11px] font-bold transition flex items-center justify-center gap-1 whitespace-nowrap border border-emerald-200 cursor-pointer"
-                        title="Cetak Form PE PDF"
-                      >
-                        <Printer size={12} className="shrink-0" />
-                        <span>Cetak</span>
-                      </button>
-
+                    {/* Maks. 2 Tombol Terlihat (tinggi min 48px agar mudah disentuh di HP) */}
+                    <div className="flex items-center gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => requestEditPatient(patient, "update")}
-                        className={`w-full min-w-0 px-1 py-2 rounded-lg text-[11px] font-bold transition shadow-2xs flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
-                          access.canEdit
-                            ? "bg-blue-600 hover:bg-blue-700 text-white"
-                            : "bg-slate-200 hover:bg-slate-300 text-slate-500 border border-slate-300"
+                        className={`flex-[1.4] min-h-[48px] px-3 py-2.5 rounded-xl text-[14px] font-bold transition shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer ${
+                          isLocked
+                            ? "bg-slate-200 hover:bg-slate-300 text-slate-700 border border-slate-300"
+                            : "bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white"
                         }`}
                       >
-                        {access.canEdit ? <Activity size={12} className="shrink-0" /> : <Lock size={11} className="shrink-0" />}
-                        <span>Update</span>
+                        {isLocked ? (
+                          <>
+                            <Lock size={15} className="shrink-0" />
+                            <span>Terkunci</span>
+                          </>
+                        ) : (
+                          <>
+                            <Activity size={16} className="shrink-0" />
+                            <span>Update</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPatientForDetail(patient)}
+                        className="flex-1 min-h-[48px] px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 border border-slate-200 text-[14px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Eye size={16} className="shrink-0" />
+                        <span>Detail</span>
                       </button>
                     </div>
                   </div>
@@ -1478,9 +1878,267 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
           </>
         )}
       </div>
+      )}
 
-      {/* 5. Panduan Pengisian PE GHPR Sananwetan (Contoh Statis - Bukan Data Pasien Asli) */}
-      <FillingGuideExampleSection defaultOpen={false} id="panduan-pengisian-monitoring" />
+      {/* 4b. Bagian Terpisah: Data Belum Lengkap (tidak dicampur ke daftar utama & statistik) */}
+      {(incompleteRegionList.length > 0 || quickFilter === "incomplete") && (
+        <section
+          id="section-incomplete-patients"
+          className="rounded-2xl border border-amber-300 bg-amber-50/40 shadow-xs overflow-hidden"
+        >
+          <button
+            id="btn-toggle-incomplete-section"
+            type="button"
+            onClick={() => setIsIncompleteOpen((prev) => !prev)}
+            className="w-full px-4 py-3.5 bg-amber-50 hover:bg-amber-100/70 transition flex items-center justify-between gap-2 text-left cursor-pointer min-h-[52px]"
+            aria-expanded={isIncompleteOpen}
+          >
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <AlertTriangle size={18} className="text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
+              <div className="min-w-0">
+                <h3 className="text-[13px] sm:text-sm font-bold text-amber-950 leading-snug">
+                  Data Belum Lengkap ({incompleteRegionList.length}) - perlu dilengkapi atau dihapus Admin
+                </h3>
+                <p className="text-[11px] text-amber-800/90 mt-0.5">
+                  Tidak dihitung dalam statistik Total, Observasi Aktif, Perlu Follow-up VAR, maupun Selesai.
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 text-amber-800">
+              {isIncompleteOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </span>
+          </button>
+
+          {isIncompleteOpen && (
+            <div className="divide-y divide-amber-200/70 border-t border-amber-200 bg-white">
+              {incompleteRegionList.length === 0 ? (
+                <div className="p-5 text-center text-xs font-medium text-slate-500">
+                  Tidak ada data belum lengkap pada wilayah atau kata kunci saat ini.
+                </div>
+              ) : (
+                incompleteRegionList.map((patient) => {
+                  const reasons = getIncompleteReasons(patient);
+                  const entryDate = getEntryDateDisplay(patient);
+                  return (
+                    <div
+                      key={patient.id_kasus}
+                      id={`incomplete-card-${patient.id_kasus}`}
+                      className="p-3.5 sm:p-4 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono text-[12px] font-bold text-slate-900 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded inline-block break-all">
+                            {patient.id_kasus || "Tanpa ID"}
+                          </span>
+                          <div className="text-[12px] text-slate-600 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="inline-flex items-center gap-1">
+                              <Calendar size={12} className="text-slate-400 shrink-0" />
+                              <span>Masuk: {entryDate}</span>
+                            </span>
+                            <span>•</span>
+                            <span className="font-medium text-slate-700">
+                              {formatPatientKelurahan(patient.kelurahan)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10.5px] font-bold whitespace-nowrap">
+                          Belum Lengkap
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-slate-600">Field kosong:</span>
+                        {reasons.map((r) => (
+                          <span
+                            key={r}
+                            className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold"
+                          >
+                            {r}
+                          </span>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => requestEditPatient(patient, "form")}
+                          className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[12.5px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Edit3 size={14} className="shrink-0" />
+                          <span>Lengkapi lewat Form PE</span>
+                        </button>
+
+                        {canDelete && (
+                          <button
+                            id={`btn-delete-incomplete-${patient.id_kasus}`}
+                            type="button"
+                            onClick={() => setSelectedPatientForDelete(patient)}
+                            className="sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[12.5px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Trash2 size={14} className="shrink-0" />
+                            <span>Hapus</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 5. Panduan Pengisian PE GHPR Sananwetan (ringkas 1 baris di HP saat tertutup) */}
+      <FillingGuideExampleSection
+        defaultOpen={false}
+        compactOnMobile={true}
+        id="panduan-pengisian-monitoring"
+      />
+
+      {/* Tombol Mengambang + Input Pasien Baru Khusus Admin di HP */}
+      {isAdminUser && (
+        <button
+          id="btn-fab-new-patient-mobile"
+          type="button"
+          onClick={onNewInputCase}
+          className="fixed bottom-5 right-5 z-30 sm:hidden h-14 w-14 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white shadow-xl flex items-center justify-center transition cursor-pointer ring-4 ring-white"
+          aria-label="Input Pasien Baru"
+          title="Input Pasien Baru"
+        >
+          <Plus size={26} strokeWidth={2.75} />
+        </button>
+      )}
+
+      {/* Sheet Filter & Urut Khusus HP (gabung Kelurahan, Status, Urut) */}
+      {isFilterSheetOpen && (
+        <div
+          id="mobile-filter-sort-sheet"
+          className="fixed inset-0 z-[90] sm:hidden bg-slate-900/55 backdrop-blur-xs flex items-end animate-in fade-in"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsFilterSheetOpen(false);
+          }}
+        >
+          <div className="w-full rounded-t-3xl bg-white shadow-2xl border-t border-slate-200 p-4 pb-6 space-y-4 animate-in slide-in-from-bottom duration-200">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+              <h3 className="text-[16px] font-bold text-slate-900 flex items-center gap-2">
+                <SlidersHorizontal size={17} className="text-blue-600" />
+                <span>Filter & Urutkan</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsFilterSheetOpen(false)}
+                className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
+                aria-label="Tutup panel filter"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="space-y-3.5">
+              {/* Kelurahan */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="mobile-filter-kelurahan"
+                  className="text-[13px] font-bold text-slate-700 block"
+                >
+                  Wilayah Domisili
+                </label>
+                {currentUser.isKoordinator ? (
+                  <select
+                    id="mobile-filter-kelurahan"
+                    value={selectedKelurahanFilter}
+                    onChange={(e) => setSelectedKelurahanFilter(e.target.value)}
+                    className="w-full min-h-[48px] rounded-xl border border-slate-300 bg-white px-3 text-[16px] font-semibold text-slate-800 focus:border-blue-600 focus:outline-none"
+                  >
+                    <option value="Semua">Semua Kelurahan (7 Wilayah)</option>
+                    {KELURAHAN_LIST.map((kel) => (
+                      <option key={kel} value={kel}>
+                        Kel. {kel}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="min-h-[48px] rounded-xl border border-blue-200 bg-blue-50 px-3 flex items-center gap-2 text-[14px] font-bold text-blue-800">
+                    <ShieldCheck size={16} className="text-blue-600 shrink-0" />
+                    <span>Kel. {currentUser.kelurahan}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Status Pemantauan */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="mobile-filter-status"
+                  className="text-[13px] font-bold text-slate-700 block"
+                >
+                  Status Pemantauan
+                </label>
+                <select
+                  id="mobile-filter-status"
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    if (quickFilter === "incomplete") setQuickFilter("all");
+                  }}
+                  className="w-full min-h-[48px] rounded-xl border border-slate-300 bg-white px-3 text-[16px] font-semibold text-slate-800 focus:border-blue-600 focus:outline-none"
+                >
+                  <option value="Semua">Semua Status</option>
+                  <option value="Dalam Pemantauan (Aktif)">Dalam Pemantauan (Aktif)</option>
+                  <option value="Perlu Follow-up VAR">Perlu Follow-up VAR</option>
+                  <option value="Selesai Observasi (14 Hari)">Selesai Observasi (14 Hari)</option>
+                  <option value="Dirujuk / Perawatan Lanjut">Dirujuk / Perawatan Lanjut</option>
+                </select>
+              </div>
+
+              {/* Urutkan */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="mobile-sort-select"
+                  className="text-[13px] font-bold text-slate-700 block"
+                >
+                  Urutkan Daftar
+                </label>
+                <select
+                  id="mobile-sort-select"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as "priority" | "newest" | "oldest" | "name_asc")}
+                  className="w-full min-h-[48px] rounded-xl border border-slate-300 bg-white px-3 text-[16px] font-semibold text-slate-800 focus:border-blue-600 focus:outline-none"
+                >
+                  <option value="priority">Prioritas (Risiko & Hari Obs. Tertinggi)</option>
+                  <option value="newest">Terbaru</option>
+                  <option value="oldest">Terlama</option>
+                  <option value="name_asc">Nama A-Z</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedKelurahanFilter(currentUser.isKoordinator ? "Semua" : currentUser.kelurahan);
+                  setStatusFilter("Semua");
+                  setQuickFilter("all");
+                  setSortBy("priority");
+                  setIsFilterSheetOpen(false);
+                }}
+                className="flex-1 min-h-[48px] rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[14px] font-bold transition cursor-pointer"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsFilterSheetOpen(false)}
+                className="flex-[1.5] min-h-[48px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[14px] font-bold transition shadow-xs cursor-pointer"
+              >
+                Terapkan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Update Patient Modal */}
       <PatientUpdateModal

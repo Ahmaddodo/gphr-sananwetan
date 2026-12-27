@@ -400,6 +400,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                 {/* Kelurahan Domisili */}
                 <div
                   className="flex flex-col gap-1.5 min-w-0"
+                  data-field="kelurahanDomisili"
                   data-error={errors.kelurahanDomisili ? "true" : undefined}
                 >
                   <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
@@ -510,6 +511,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div
                 className="flex flex-col gap-1.5 min-w-0"
+                data-field="tanggalKejadian"
                 data-error={errors.tanggalKejadian || errors.waktuKejadian ? "true" : undefined}
               >
                 <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">
@@ -768,6 +770,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
               {/* Kelurahan/Desa */}
               <div
                 className="flex flex-col gap-1.5 min-w-0"
+                data-field="kelurahan"
                 data-error={errors.kelurahan || errors.kelurahanCustom ? "true" : undefined}
               >
                 <label className="ghpr-field-label text-[15px] md:text-xs font-bold tracking-normal md:tracking-wider text-slate-900 md:text-slate-700 normal-case md:uppercase flex items-center gap-1">

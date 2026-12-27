@@ -183,22 +183,59 @@ export const SHEET_HEADERS = [
   "Jadwal VAR Dosis 21",
   "Catatan Perkembangan Harian",
   "Petugas PJ Monitoring",
-  "Terakhir Diperbarui"
+  "Terakhir Diperbarui",
+  // Kolom 48 - 76 (Domisili, Waktu Terpisah, Faskes, Lingkungan Hewan, P3K Rinci, Tindakan, Monitoring & Tanda Tangan)
+  "Kelurahan Domisili",
+  "Kecamatan Domisili",
+  "Kabupaten/Kota Domisili",
+  "Provinsi Domisili",
+  "Tanggal Kejadian",
+  "Jam Kejadian",
+  "Tanggal Berkunjung ke Faskes",
+  "Nama Faskes",
+  "Sumber Laporan",
+  "Asal Hewan",
+  "Biosekuriti",
+  "Pakan",
+  "Sumber Air",
+  "Cuci luka < 12 jam",
+  "Cuci luka > 12 jam",
+  "VAR Dosis 1",
+  "SAR",
+  "Detail Pertolongan",
+  "Tindakan terhadap HPR",
+  "Tindakan Masyarakat",
+  "Foto Dokumentasi",
+  "NIK Korban",
+  "NIP PJ Monitoring",
+  "Suhu Tubuh Terkini",
+  "Tanggal Pemantauan",
+  "Tanggal Observasi",
+  "Hari Pemantauan",
+  "Tanda Tangan URL",
+  "Jenis Tanda Tangan"
 ];
+
+function formatUmurKorbanSafe(rawVal: any): string {
+  const s = String(rawVal ?? "").trim();
+  if (!s || s === "-") return "";
+  if (/(tahun|bulan|hari)/i.test(s)) return s;
+  const digits = s.replace(/[^\d]/g, "").trim();
+  return digits ? `${digits} Tahun` : s;
+}
 
 export function mapPayloadToRowValues(payload: SubmissionPayload): (string | number)[] {
   const pAny = payload as any;
-  const kel = payload.kelurahan_final || payload.kelurahan || "Sananwetan";
-  const kec = payload.kecamatan_final || payload.kecamatan || "Sananwetan";
-  const kab = payload.kabupatenKota_final || payload.kabupatenKota || "Kota Blitar";
-  const spesies = payload.spesies_final || payload.spesiesHPR || "Anjing";
-  const namaKorban = payload.namaKorban || pAny.namaPasien || "-";
-  const noHpKorban = payload.noHpKorban || pAny.noHpPasien || pAny.kontakKorban || "-";
-  const cleanUmurKorban = String(payload.umurKorban || "").replace(/[^\d]/g, "").trim();
-  const umurKorban = cleanUmurKorban ? `${cleanUmurKorban} Tahun` : (payload.umurKorban && payload.umurKorban !== "-" ? String(payload.umurKorban).trim() : "-");
+  const kel = payload.kelurahan_final || payload.kelurahan || "";
+  const kec = payload.kecamatan_final || payload.kecamatan || "";
+  const kab = payload.kabupatenKota_final || payload.kabupatenKota || "";
+  const spesies = payload.spesies_final || payload.spesiesHPR || "";
+  const namaKorban = payload.namaKorban || pAny.namaPasien || "";
+  const noHpKorban = payload.noHpKorban || pAny.noHpPasien || pAny.kontakKorban || "";
+  const umurKorban = formatUmurKorbanSafe(payload.umurKorban || pAny.umurPasien);
 
   let cleanUmurHewanVal = "";
-  let satuanHewanVal = payload.satuanUmur || "Tahun";
+  let satuanHewanVal = payload.satuanUmur ? String(payload.satuanUmur).trim() : "";
   if (payload.umurHewan) {
     const matchH = String(payload.umurHewan).match(/^(\d+(?:[.,]\d+)?)\s*(Bulan|Tahun|Hari)?/i);
     if (matchH) {
@@ -208,64 +245,101 @@ export function mapPayloadToRowValues(payload: SubmissionPayload): (string | num
       cleanUmurHewanVal = String(payload.umurHewan).replace(/[^\d.,]/g, "").trim();
     }
   }
-  const umurHewan = cleanUmurHewanVal ? `${cleanUmurHewanVal} ${satuanHewanVal}`.trim() : (payload.umurHewan && payload.umurHewan !== "-" ? String(payload.umurHewan).trim() : "-");
-  const waktuKejadian = payload.waktuKejadian || "-";
-  const tglPelaksanaan = payload.tanggalPelaksanaan || new Date().toISOString().slice(0, 10);
+  const umurHewan = cleanUmurHewanVal
+    ? (satuanHewanVal ? `${cleanUmurHewanVal} ${satuanHewanVal}` : cleanUmurHewanVal).trim()
+    : (payload.umurHewan && payload.umurHewan !== "-" ? String(payload.umurHewan).trim() : "");
+  const waktuKejadian = payload.waktuKejadian || "";
+  const tglPelaksanaan = payload.tanggalPelaksanaan || "";
 
-  // Data pemantauan tambahan (kolom 37 s/d 46)
-  const statusPemantauan = pAny.statusPemantauan || "-";
-  const hariObservasi = pAny.hariObservasi !== undefined && pAny.hariObservasi !== null ? pAny.hariObservasi : (pAny.hariObservasiKe || "-");
-  const statusHewanObservasi = pAny.statusHewanObservasi || "-";
-  const jadwalVAR_0 = pAny.jadwalVAR_0 || pAny.jadwalVARDosis0 || pAny.dosis0 || "-";
-  const jadwalVAR_3 = pAny.jadwalVAR_3 || pAny.jadwalVARDosis3 || pAny.dosis3 || "-";
-  const jadwalVAR_7 = pAny.jadwalVAR_7 || pAny.jadwalVARDosis7 || pAny.dosis7 || "-";
-  const jadwalVAR_21 = pAny.jadwalVAR_21 || pAny.jadwalVARDosis21 || pAny.dosis21 || "-";
+  // Data pemantauan tambahan (kolom 38 s/d 47)
+  const statusPemantauan = pAny.statusPemantauan || "";
+  const hariObservasi = pAny.hariObservasi !== undefined && pAny.hariObservasi !== null && String(pAny.hariObservasi).trim() !== ""
+    ? pAny.hariObservasi
+    : (pAny.hariObservasiKe !== undefined && pAny.hariObservasiKe !== null ? pAny.hariObservasiKe : "");
+  const statusHewanObservasi = pAny.statusHewanObservasi || "";
+  const jadwalVAR_0 = pAny.jadwalVAR_0 || pAny.jadwalVARDosis0 || pAny.dosis0 || "";
+  const jadwalVAR_3 = pAny.jadwalVAR_3 || pAny.jadwalVARDosis3 || pAny.dosis3 || "";
+  const jadwalVAR_7 = pAny.jadwalVAR_7 || pAny.jadwalVARDosis7 || pAny.dosis7 || "";
+  const jadwalVAR_21 = pAny.jadwalVAR_21 || pAny.jadwalVARDosis21 || pAny.dosis21 || "";
   const catatanPerkembanganHarian = (pAny.catatanPerkembanganHarian && pAny.catatanPerkembanganHarian !== "-")
     ? pAny.catatanPerkembanganHarian
     : (pAny.fullData?.catatanPerkembanganHarian && pAny.fullData?.catatanPerkembanganHarian !== "-")
       ? pAny.fullData.catatanPerkembanganHarian
-      : (pAny.catatanLogHarian || pAny.riwayatLogHarian || "-");
-  const petugasPJMonitoring = pAny.petugasPJMonitoring || pAny.petugasPJ || (pAny.nipPJMonitoring ? `${payload.pelaksanaNama || "Petugas"} (${pAny.nipPJMonitoring})` : (payload.pelaksanaNama || "-"));
-  const lastUpdated = pAny.lastUpdated || new Date().toLocaleString("id-ID");
+      : (pAny.catatanLogHarian || pAny.riwayatLogHarian || "");
+  const petugasPJMonitoring = pAny.petugasPJMonitoring || pAny.petugasPJ || (pAny.nipPJMonitoring && payload.pelaksanaNama ? `${payload.pelaksanaNama} (${pAny.nipPJMonitoring})` : (payload.pelaksanaNama || ""));
+  const lastUpdated = pAny.lastUpdated || "";
+
+  // Kolom tambahan 48 - 76
+  const kelDom = pAny.kelurahanDomisili || pAny["Kelurahan Domisili"] || "";
+  const kecDom = pAny.kecamatanDomisili || pAny["Kecamatan Domisili"] || "";
+  const kabDom = pAny.kabupatenKotaDomisili || pAny["Kabupaten/Kota Domisili"] || "";
+  const provDom = pAny.provinsiDomisili || pAny["Provinsi Domisili"] || "";
+  const tglKej = pAny.tanggalKejadian || pAny["Tanggal Kejadian"] || "";
+  const jamKej = pAny.jamKejadian || pAny["Jam Kejadian"] || "";
+  const tglFaskes = pAny.tanggalBerkunjungFaskes || pAny["Tanggal Berkunjung ke Faskes"] || "";
+  const namaFaskes = pAny.namaFaskes || pAny["Nama Faskes"] || "";
+  const sumberLaporan = pAny.sumberLaporan || pAny["Sumber Laporan"] || "";
+  const asalHewan = payload.asalHewan || pAny["Asal Hewan"] || "";
+  const biosekuriti = payload.biosekuriti || pAny["Biosekuriti"] || "";
+  const pakan = payload.pakan || pAny["Pakan"] || "";
+  const sumberAir = payload.sumberAir || pAny["Sumber Air"] || "";
+  const cuciKurang12 = pAny.cuciLukaKurang12Jam || pAny["Cuci luka < 12 jam"] || "";
+  const cuciLebih12 = pAny.cuciLukaLebih12Jam || pAny["Cuci luka > 12 jam"] || "";
+  const varDosis1 = pAny.varDosis1 || pAny["VAR Dosis 1"] || "";
+  const sar = pAny.sar || pAny["SAR"] || "";
+  const detailPertolongan = payload.detailPertolongan || pAny["Detail Pertolongan"] || "";
+  const tindakanHPR = payload.tindakanHPR || pAny["Tindakan terhadap HPR"] || "";
+  const tindakanMasyarakat = payload.tindakanMasyarakat || pAny["Tindakan Masyarakat"] || "";
+  const fotoDokumentasi = payload.fotoDokumentasi || pAny["Foto Dokumentasi"] || "";
+  const nikKorban = pAny.nikKorban || pAny["NIK Korban"] || "";
+  const nipPJMonitoring = pAny.nipPJMonitoring || pAny["NIP PJ Monitoring"] || "";
+  const suhuTubuhTerkini = pAny.suhuTubuhTerkini || pAny["Suhu Tubuh Terkini"] || "";
+  const tanggalPemantauan = pAny.tanggalPemantauan || pAny["Tanggal Pemantauan"] || "";
+  const tanggalObservasi = pAny.tanggalObservasi || pAny["Tanggal Observasi"] || "";
+  const hariPemantauan = pAny.hariPemantauan !== undefined && pAny.hariPemantauan !== null && String(pAny.hariPemantauan).trim() !== ""
+    ? pAny.hariPemantauan
+    : (pAny["Hari Pemantauan"] !== undefined && pAny["Hari Pemantauan"] !== null ? pAny["Hari Pemantauan"] : "");
+  const tandaTanganUrl = payload.tandaTanganUrl || pAny["Tanda Tangan URL"] || "";
+  const jenisTandaTangan = payload.jenisTandaTangan || pAny["Jenis Tanda Tangan"] || "";
 
   return [
     payload.id_kasus || "",
     payload.timestamp_submit || new Date().toISOString(),
     waktuKejadian,
-    payload.alamatKejadian || "-",
+    payload.alamatKejadian || "",
     kel,
     kec,
     kab,
-    payload.provinsi || "Jawa Timur",
-    payload.sumberInfo || "-",
-    payload.kronologi || "-",
+    payload.provinsi || "",
+    payload.sumberInfo || "",
+    payload.kronologi || "",
     spesies,
-    payload.ras || "-",
-    payload.jkHewan || "-",
+    payload.ras || "",
+    payload.jkHewan || "",
     umurHewan,
-    payload.metodePelihara || "-",
-    payload.kondisiHewan || "-",
-    payload.riwayatVaksin || "-",
-    payload.tanggalVaksin || "-",
-    payload.pemilikHewan || "-",
-    payload.alamatPemilik || "-",
-    payload.kontakPemilik || "-",
+    payload.metodePelihara || "",
+    payload.kondisiHewan || "",
+    payload.riwayatVaksin || "",
+    payload.tanggalVaksin || "",
+    payload.pemilikHewan || "",
+    payload.alamatPemilik || "",
+    payload.kontakPemilik || "",
     namaKorban,
     noHpKorban,
     umurKorban,
-    payload.alamatKorban || "-",
-    payload.jkKorban || "-",
-    payload.kondisiUmumKorban || payload.kondisiKorban || "Sehat",
-    payload.kondisiLuka || "Kategori 1",
-    payload.lokasiLuka || "-",
-    payload.pertolonganPertama || "-",
-    payload.tindakanKasus || "-",
-    payload.rekomendasi || "-",
-    payload.timKetua || "-",
-    payload.timAnggota || "-",
+    payload.alamatKorban || "",
+    payload.jkKorban || "",
+    payload.kondisiUmumKorban || payload.kondisiKorban || "",
+    payload.kondisiLuka || "",
+    payload.lokasiLuka || "",
+    payload.pertolonganPertama || "",
+    payload.tindakanKasus || "",
+    payload.rekomendasi || "",
+    payload.timKetua || "",
+    payload.timAnggota || "",
     tglPelaksanaan,
-    payload.pelaksanaNama || "-",
-    payload.pelaksanaNIP || "-",
+    payload.pelaksanaNama || "",
+    payload.pelaksanaNIP || "",
     statusPemantauan,
     hariObservasi,
     statusHewanObservasi,
@@ -275,7 +349,37 @@ export function mapPayloadToRowValues(payload: SubmissionPayload): (string | num
     jadwalVAR_21,
     catatanPerkembanganHarian,
     petugasPJMonitoring,
-    lastUpdated
+    lastUpdated,
+    // 48 - 76
+    kelDom,
+    kecDom,
+    kabDom,
+    provDom,
+    tglKej,
+    jamKej,
+    tglFaskes,
+    namaFaskes,
+    sumberLaporan,
+    asalHewan,
+    biosekuriti,
+    pakan,
+    sumberAir,
+    cuciKurang12,
+    cuciLebih12,
+    varDosis1,
+    sar,
+    detailPertolongan,
+    tindakanHPR,
+    tindakanMasyarakat,
+    fotoDokumentasi,
+    nikKorban,
+    nipPJMonitoring,
+    suhuTubuhTerkini,
+    tanggalPemantauan,
+    tanggalObservasi,
+    hariPemantauan,
+    tandaTanganUrl,
+    jenisTandaTangan
   ];
 }
 
@@ -411,7 +515,7 @@ function getTargetSpreadsheet() {
   return null;
 }
 
-// 1. DAFTAR 46 HEADER RESMI SPREADSHEET PUSKESMAS SANANWETAN
+// 1. DAFTAR 76 HEADER RESMI SPREADSHEET PUSKESMAS SANANWETAN
 var OFFICIAL_HEADERS = [
   "ID Kasus",
   "Waktu Submit",
@@ -459,7 +563,37 @@ var OFFICIAL_HEADERS = [
   "Jadwal VAR Dosis 21",
   "Catatan Perkembangan Harian",
   "Petugas PJ Monitoring",
-  "Terakhir Diperbarui"
+  "Terakhir Diperbarui",
+  // Kolom 48 - 76
+  "Kelurahan Domisili",
+  "Kecamatan Domisili",
+  "Kabupaten/Kota Domisili",
+  "Provinsi Domisili",
+  "Tanggal Kejadian",
+  "Jam Kejadian",
+  "Tanggal Berkunjung ke Faskes",
+  "Nama Faskes",
+  "Sumber Laporan",
+  "Asal Hewan",
+  "Biosekuriti",
+  "Pakan",
+  "Sumber Air",
+  "Cuci luka < 12 jam",
+  "Cuci luka > 12 jam",
+  "VAR Dosis 1",
+  "SAR",
+  "Detail Pertolongan",
+  "Tindakan terhadap HPR",
+  "Tindakan Masyarakat",
+  "Foto Dokumentasi",
+  "NIK Korban",
+  "NIP PJ Monitoring",
+  "Suhu Tubuh Terkini",
+  "Tanggal Pemantauan",
+  "Tanggal Observasi",
+  "Hari Pemantauan",
+  "Tanda Tangan URL",
+  "Jenis Tanda Tangan"
 ];
 
 // 2. KAMUS PEMETAAN DINAMIS (Mencocokkan nama kolom di Sheet ke field JSON)
@@ -477,8 +611,11 @@ var FIELD_MAP = {
   "waktu kirim": "timestamp_submit",
   "waktu kejadian": "waktuKejadian",
   "waktukejadian": "waktuKejadian",
-  "tanggal kejadian": "waktuKejadian",
-  "tgl kejadian": "waktuKejadian",
+  "tanggal kejadian": "tanggalKejadian",
+  "tanggalkejadian": "tanggalKejadian",
+  "tgl kejadian": "tanggalKejadian",
+  "jam kejadian": "jamKejadian",
+  "jamkejadian": "jamKejadian",
   "tanggal gigitan": "waktuKejadian",
   "waktu gigitan": "waktuKejadian",
   "alamat kejadian": "alamatKejadian",
@@ -504,8 +641,6 @@ var FIELD_MAP = {
   "provinsi": "provinsi",
   "sumber informasi": "sumberInfo",
   "sumber info": "sumberInfo",
-  "sumber laporan": "sumberInfo",
-  "sumberlaporan": "sumberInfo",
   "sumberinfo": "sumberInfo",
   "kronologi kejadian": "kronologi",
   "kronologi": "kronologi",
@@ -616,7 +751,7 @@ var FIELD_MAP = {
   "kab/kota domisili": "kabupatenKotaDomisili",
   "kabupaten domisili": "kabupatenKotaDomisili",
   "kota domisili": "kabupatenKotaDomisili",
-  "kabupatendomilisi": "kabupatenKotaDomisili",
+  "kabupatenkotadomisili": "kabupatenKotaDomisili",
   "provinsi domisili": "provinsiDomisili",
   "provinsi domisili korban": "provinsiDomisili",
   "provinsidomisili": "provinsiDomisili",
@@ -709,7 +844,6 @@ var FIELD_MAP = {
   "rekomendasi tindak lanjut": "rekomendasi",
   "tindak lanjut": "rekomendasi",
   "rencana tindak lanjut": "rekomendasi",
-  "fotodokumentasi": "fotoDokumentasi",
   "ketua tim pe": "timKetua",
   "ketua tim": "timKetua",
   "timketua": "timKetua",
@@ -816,7 +950,18 @@ var FIELD_MAP = {
   "sumberlaporan": "sumberLaporan",
   "foto dokumentasi": "fotoDokumentasi",
   "fotodokumentasi": "fotoDokumentasi",
-  "foto": "fotoDokumentasi"
+  "foto": "fotoDokumentasi",
+  "nik korban": "nikKorban",
+  "nikkorban": "nikKorban",
+  "nik": "nikKorban",
+  "tanggal pemantauan": "tanggalPemantauan",
+  "tanggalpemantauan": "tanggalPemantauan",
+  "tanggal observasi": "tanggalObservasi",
+  "tanggalobservasi": "tanggalObservasi",
+  "hari pemantauan": "hariPemantauan",
+  "haripemantauan": "hariPemantauan",
+  "tanda tangan url": "tandaTanganUrl",
+  "jenis tanda tangan": "jenisTandaTangan"
 };
 
 // 3. FUNGSI UJI COBA LANGSUNG (Pilih 'testSimpanData' lalu klik 'Jalankan')
@@ -1718,374 +1863,448 @@ function prosesDataMasuk(data, action) {
 
     // Normalisasi dan persiapkan data komputasi
     if (!data || typeof data !== "object") data = {};
-    data.id_kasus = data.id_kasus || ("GHPR-" + Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyyMMdd-HHmmss"));
-    data.timestamp_submit = data.timestamp_submit || Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
-    data.kelurahan_final = data.kelurahan_final || data.kelurahanCustom || data.kelurahan || "Sananwetan";
-    data.kecamatan_final = data.kecamatan_final || data.kecamatanCustom || data.kecamatan || "Sananwetan";
-    data.kabupatenKota_final = data.kabupatenKota_final || data.kabupatenKotaCustom || data.kabupatenKota || "Kota Blitar";
-    data.provinsi = data.provinsi || "Jawa Timur";
-    data.spesies_final = data.spesies_final || (data.spesiesHPR === "Lainnya" ? data.spesiesLain : data.spesiesHPR) || data.spesiesHPR || "Anjing";
-    data.umurHewan_formatted = data.umurHewan ? (data.umurHewan + " " + (data.satuanUmur || "Tahun")) : "-";
-    data.umurKorban_formatted = data.umurKorban ? (data.umurKorban + " Tahun") : "-";
+    var isUpdateReq = (action === "update" || data.action === "update" || data.is_update === true);
 
-    // STANDARISASI BARIS 1 HEADER & DUKUNGAN PENUH KOLOM BARU / KUSTOM SPREADSHEET
+    function formatUmurKorbanServer(val) {
+      var s = String(val === null || val === undefined ? "" : val).trim();
+      if (!s || s === "-") return "";
+      if (/(tahun|bulan|hari)/i.test(s)) return s;
+      return s + " Tahun";
+    }
+
+    if (!isUpdateReq) {
+      data.id_kasus = data.id_kasus || ("GHPR-" + Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyyMMdd-HHmmss"));
+      data.timestamp_submit = data.timestamp_submit || Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
+    }
+    data.kelurahan_final = data.kelurahan_final || data.kelurahanCustom || data.kelurahan || "";
+    data.kecamatan_final = data.kecamatan_final || data.kecamatanCustom || data.kecamatan || "";
+    data.kabupatenKota_final = data.kabupatenKota_final || data.kabupatenKotaCustom || data.kabupatenKota || "";
+    data.provinsi = data.provinsi || "";
+    data.spesies_final = data.spesies_final || (data.spesiesHPR === "Lainnya" ? data.spesiesLain : data.spesiesHPR) || data.spesiesHPR || "";
+    data.umurHewan_formatted = data.umurHewan ? (/(tahun|bulan|hari)/i.test(String(data.umurHewan)) ? String(data.umurHewan).trim() : (String(data.umurHewan).trim() + " " + (data.satuanUmur || "Tahun"))) : "";
+    data.umurKorban_formatted = formatUmurKorbanServer(data.umurKorban);
+
+    // STANDARISASI BARIS 1 HEADER & TAMBAHKAN OTOMATIS HEADER YANG KURANG (1-76) TANPA MENIMPA HEADER/DATA LAMA
     var lastCol = sheet.getLastColumn();
     var existingHeaders = [];
     if (sheet.getLastRow() >= 1 && lastCol >= 1) {
       existingHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
-      // Hapus kolom trailing kosong di ujung kanan jika ada
       while (existingHeaders.length > 0 && String(existingHeaders[existingHeaders.length - 1] || "").trim() === "") {
         existingHeaders.pop();
       }
     }
 
-    // Hanya jika sheet benar-benar kosong (0 baris / belum ada header), inisialisasi dengan OFFICIAL_HEADERS
     if (existingHeaders.length === 0 || sheet.getLastRow() === 0) {
       if (sheet.getMaxColumns() < OFFICIAL_HEADERS.length) {
         sheet.insertColumnsAfter(sheet.getMaxColumns(), OFFICIAL_HEADERS.length - sheet.getMaxColumns());
       }
       sheet.getRange(1, 1, 1, OFFICIAL_HEADERS.length).setValues([OFFICIAL_HEADERS]);
       var headerRange = sheet.getRange(1, 1, 1, OFFICIAL_HEADERS.length);
-      headerRange.setBackground("#0F5132"); // Hijau Puskesmas
+      headerRange.setBackground("#0F5132");
       headerRange.setFontColor("#FFFFFF");
       headerRange.setFontWeight("bold");
       headerRange.setHorizontalAlignment("center");
       headerRange.setWrap(true);
       sheet.setFrozenRows(1);
       existingHeaders = OFFICIAL_HEADERS.slice();
+    } else {
+      // Tambahkan header dari OFFICIAL_HEADERS yang belum ada di baris 1, di kolom berikutnya tanpa menimpa data lama
+      var existingNorm = {};
+      for (var eh = 0; eh < existingHeaders.length; eh++) {
+        existingNorm[String(existingHeaders[eh] || "").toLowerCase().trim()] = true;
+      }
+      var missingHeaders = [];
+      for (var oh = 0; oh < OFFICIAL_HEADERS.length; oh++) {
+        var oKey = String(OFFICIAL_HEADERS[oh]).toLowerCase().trim();
+        if (!existingNorm[oKey]) {
+          missingHeaders.push(OFFICIAL_HEADERS[oh]);
+          existingNorm[oKey] = true;
+        }
+      }
+      if (missingHeaders.length > 0) {
+        var startAppendCol = existingHeaders.length + 1;
+        var neededCols = existingHeaders.length + missingHeaders.length;
+        if (sheet.getMaxColumns() < neededCols) {
+          sheet.insertColumnsAfter(sheet.getMaxColumns(), neededCols - sheet.getMaxColumns());
+        }
+        var appendRange = sheet.getRange(1, startAppendCol, 1, missingHeaders.length);
+        appendRange.setValues([missingHeaders]);
+        appendRange.setBackground("#0F5132");
+        appendRange.setFontColor("#FFFFFF");
+        appendRange.setFontWeight("bold");
+        appendRange.setHorizontalAlignment("center");
+        appendRange.setWrap(true);
+        existingHeaders = existingHeaders.concat(missingHeaders);
+      }
     }
 
     var newRow = [];
 
+    // Helper: cek apakah nilai dianggap kosong (untuk preservasi)
+    function isEmptyVal(v) {
+      if (v === null || v === undefined) return true;
+      var s = String(v).trim();
+      return s === "" || s === "-" || s === "null" || s === "undefined";
+    }
+
     // FUNGSI PEMETAAN KOLOM DETERMINISTIK (Mencegah salah kolom atau tertukar)
     function ambilNilaiKolomTepat(rawHeaderText, colIdx, d) {
-      if (!d) return "-";
+      if (!d) return "";
       var h = String(rawHeaderText || "").replace(/^\\s*\\d+[\\.\\)\\-]\\s*/, "").replace(/[:\\*]/g, "").toLowerCase().trim();
-      
+
       // 1. Cek direct match dengan kamus FIELD_MAP
       var fieldKey = FIELD_MAP[h] || FIELD_MAP[String(rawHeaderText).toLowerCase().trim()];
-      if (fieldKey && d[fieldKey] !== undefined && d[fieldKey] !== null && String(d[fieldKey]).trim() !== "") {
+      if (fieldKey && !isEmptyVal(d[fieldKey])) {
         return String(d[fieldKey]).trim();
       }
-      
+
       // 2. Cek property langsung di objek payload
-      if (d[rawHeaderText] !== undefined && d[rawHeaderText] !== null && String(d[rawHeaderText]).trim() !== "") {
+      if (!isEmptyVal(d[rawHeaderText])) {
         return String(d[rawHeaderText]).trim();
       }
-      if (d[h] !== undefined && d[h] !== null && String(d[h]).trim() !== "") {
+      if (!isEmptyVal(d[h])) {
         return String(d[h]).trim();
       }
 
-      // 3. Pencocokan Ketat & Spesifik Berdasarkan Nama Header Resmi
+      // 3. Pencocokan Ketat & Spesifik Berdasarkan Nama Header Resmi (1-76)
       if (h === "id kasus" || h === "id_kasus" || h === "no kasus" || h === "kode kasus" || (colIdx === 0 && (h === "id" || h === "no"))) {
-        return d.id_kasus || "-";
+        return d.id_kasus || "";
       }
       if (h === "waktu submit" || h === "timestamp submit" || h === "timestamp" || h === "waktu kirim") {
-        return d.timestamp_submit || "-";
+        return d.timestamp_submit || "";
       }
-      if (h === "waktu kejadian" || h === "tanggal kejadian" || h === "tgl kejadian" || h === "waktu gigitan" || h === "tanggal gigitan") {
-        return d.waktuKejadian || "-";
+      if (h === "tanggal kejadian" || h === "tgl kejadian" || h === "tanggal gigitan") {
+        return d.tanggalKejadian || d["Tanggal Kejadian"] || "";
+      }
+      if (h === "jam kejadian" || h === "pukul kejadian" || h === "jam gigitan") {
+        return d.jamKejadian || d["Jam Kejadian"] || "";
+      }
+      if (h === "waktu kejadian" || h === "waktu gigitan") {
+        return d.waktuKejadian || "";
       }
       if (h === "alamat kejadian" || h === "lokasi kejadian" || h === "tempat kejadian" || h === "tkp") {
-        return d.alamatKejadian || "-";
+        return d.alamatKejadian || "";
+      }
+      if (h === "kelurahan domisili" || h === "kelurahan domisili korban" || h === "kelurahan korban" || h === "kelurahan tempat tinggal") {
+        return d.kelurahanDomisili || d["Kelurahan Domisili"] || d["Kelurahan domisili korban"] || "";
+      }
+      if (h === "kecamatan domisili" || h === "kecamatan domisili korban" || h === "kecamatan korban") {
+        return d.kecamatanDomisili || d["Kecamatan Domisili"] || d["Kecamatan domisili korban"] || "";
+      }
+      if (h === "kabupaten/kota domisili" || h === "kab kota domisili" || h === "kab/kota domisili" || h === "kabupaten domisili" || h === "kota domisili" || h === "kab kota korban") {
+        return d.kabupatenKotaDomisili || d["Kabupaten/Kota Domisili"] || d["Kab Kota Domisili"] || d["Kab kota korban"] || "";
+      }
+      if (h === "provinsi domisili" || h === "provinsi domisili korban" || h === "provinsi korban") {
+        return d.provinsiDomisili || d["Provinsi Domisili"] || d["Provinsi domisili korban"] || "";
       }
       if (h === "kelurahan" || h === "desa" || h === "kelurahan/desa" || h === "desa/kelurahan" || h === "kelurahan kejadian") {
-        return d.kelurahan_final || d.kelurahan || "Sananwetan";
+        return d.kelurahan_final || d.kelurahan || "";
       }
       if (h === "kecamatan" || h === "kecamatan kejadian") {
-        return d.kecamatan_final || d.kecamatan || "Sananwetan";
+        return d.kecamatan_final || d.kecamatan || "";
       }
       if (h === "kabupaten/kota" || h === "kabupaten kota" || h === "kota/kabupaten" || h === "kabupaten" || h === "kota") {
-        return d.kabupatenKota_final || d.kabupatenKota || "Kota Blitar";
+        return d.kabupatenKota_final || d.kabupatenKota || "";
       }
       if (h === "provinsi") {
-        return d.provinsi || "Jawa Timur";
+        return d.provinsi || "";
       }
-      if (h === "sumber laporan" || h === "sumberlaporan" || h === "sumber lap" || h.indexOf("sumber laporan") !== -1) {
-        return d.sumberLaporan || d.namaFaskes || d.sumberInfo || "-";
+      // Tiga field terpisah: Sumber Informasi, Sumber Laporan, Nama Faskes
+      if (h === "sumber laporan" || h === "sumberlaporan" || h === "sumber lap") {
+        return d.sumberLaporan || d["Sumber Laporan"] || "";
       }
       if (h === "sumber informasi" || h === "sumber info" || h === "sumber") {
-        return d.sumberInfo || d.sumberLaporan || "-";
+        return d.sumberInfo || d["Sumber Informasi"] || "";
       }
       if (h === "kronologi kejadian" || h === "kronologi" || h === "kronologis" || h === "uraian kejadian") {
-        return d.kronologi || "-";
+        return d.kronologi || "";
       }
       if (h === "spesies hpr" || h === "spesies" || h === "jenis hewan" || h === "hewan penggigit" || h === "hewan") {
-        return d.spesies_final || d.spesiesHPR || "Anjing";
+        return d.spesies_final || d.spesiesHPR || "";
       }
       if (h === "ras hewan" || h === "ras") {
-        return d.ras || "-";
+        return d.ras || "";
       }
       if (h === "jenis kelamin hewan" || h === "jk hewan" || h === "kelamin hewan") {
-        return d.jkHewan || "-";
+        return d.jkHewan || "";
       }
       if (h === "umur hewan" || h === "usia hewan") {
-        return d.umurHewan_formatted || (d.umurHewan ? (d.umurHewan + " " + (d.satuanUmur || "Tahun")) : "-");
+        return d.umurHewan_formatted || "";
       }
       if (h === "metode pemeliharaan" || h === "cara pemeliharaan" || h === "pemeliharaan" || h === "metode pelihara") {
-        return d.metodePelihara || "-";
+        return d.metodePelihara || "";
+      }
+      if (h === "asal hewan" || h === "asalhewan") {
+        return d.asalHewan || d["Asal Hewan"] || "";
+      }
+      if (h === "biosekuriti" || h === "biosekuriti kandang" || h === "biosecurity" || h === "biosecurity kandang") {
+        return d.biosekuriti || d["Biosekuriti"] || d["Biosekuriti Kandang"] || "";
+      }
+      if (h === "pakan") {
+        return d.pakan || d["Pakan"] || "";
+      }
+      if (h === "sumber air" || h === "sumberair") {
+        return d.sumberAir || d["Sumber Air"] || "";
       }
       if (h === "kondisi hewan saat ini" || h === "kondisi hewan" || h === "keadaan hewan" || h === "status hewan") {
-        return d.kondisiHewan || "-";
+        return d.kondisiHewan || "";
       }
       if (h === "riwayat vaksinasi" || h === "riwayat vaksin" || h === "status vaksinasi") {
-        return d.riwayatVaksin || "-";
+        return d.riwayatVaksin || "";
       }
       if (h === "tanggal vaksinasi" || h === "tanggal vaksin" || h === "tgl vaksinasi") {
-        return d.tanggalVaksin || "-";
+        return d.tanggalVaksin || "";
       }
       if (h === "nama pemilik" || h === "nama pemilik hewan" || h === "pemilik hewan" || h === "pemilik") {
-        return d.pemilikHewan || "-";
+        return d.pemilikHewan || "";
       }
       if (h === "alamat pemilik" || h === "alamat pemilik hewan") {
-        return d.alamatPemilik || "-";
+        return d.alamatPemilik || "";
       }
       if (h === "kontak pemilik" || h === "no hp pemilik" || h === "telepon pemilik" || h === "hp pemilik") {
-        return d.kontakPemilik || "-";
+        return d.kontakPemilik || "";
       }
       if (h === "nama korban" || h === "nama pasien" || h === "nama lengkap" || h === "nama lengkap korban" || h === "korban" || h === "pasien") {
-        return d.namaKorban || d.namaPasien || "-";
+        return d.namaKorban || d.namaPasien || "";
+      }
+      if (h === "nik korban" || h === "nikkorban" || h === "nik") {
+        return d.nikKorban || d["NIK Korban"] || "";
       }
       if (h === "no hp korban" || h === "hp korban" || h === "kontak korban" || h === "no hp pasien" || h === "hp pasien" || h === "kontak pasien" || h === "telepon korban" || h === "nomor hp korban") {
-        return d.noHpKorban || d.noHpPasien || d.kontakKorban || "-";
+        return d.noHpKorban || d.noHpPasien || d.kontakKorban || "";
       }
       if (h === "umur korban" || h === "usia korban" || h === "umur pasien" || h === "usia pasien" || h === "umur") {
-        return d.umurKorban_formatted || (d.umurKorban ? (d.umurKorban + " Tahun") : "-");
+        return formatUmurKorbanServer(d.umurKorban_formatted || d.umurKorban);
       }
       if (h === "alamat korban" || h === "alamat pasien" || h === "alamat domisili korban" || h === "alamat domisili" || h === "alamat") {
-        return d.alamatKorban || d.alamatPasien || "-";
+        return d.alamatKorban || d.alamatPasien || "";
       }
-      if (h.indexOf("kelurahan domisili") !== -1 || h === "kelurahan korban" || h === "kelurahan tempat tinggal" || (h.indexOf("kelurahan") !== -1 && (h.indexOf("korban") !== -1 || h.indexOf("pasien") !== -1 || h.indexOf("domisili") !== -1))) {
-        return d.kelurahanDomisili || d["Kelurahan Domisili"] || d["Kelurahan domisili korban"] || d.kelurahan_final || d.kelurahan || "-";
-      }
-      if (h.indexOf("kecamatan domisili") !== -1 || h === "kecamatan korban" || (h.indexOf("kecamatan") !== -1 && (h.indexOf("korban") !== -1 || h.indexOf("pasien") !== -1 || h.indexOf("domisili") !== -1))) {
-        return d.kecamatanDomisili || d["Kecamatan Domisili"] || d["Kecamatan domisili korban"] || d.kecamatan_final || d.kecamatan || "-";
-      }
-      if (h.indexOf("kabupaten/kota domisili") !== -1 || h.indexOf("kab kota domisili") !== -1 || h.indexOf("kota domisili") !== -1 || h.indexOf("kabupaten domisili") !== -1 || h === "kab kota korban" || ((h.indexOf("kab") !== -1 || h.indexOf("kota") !== -1) && (h.indexOf("korban") !== -1 || h.indexOf("pasien") !== -1 || h.indexOf("domisili") !== -1))) {
-        return d.kabupatenKotaDomisili || d["Kabupaten/Kota Domisili"] || d["Kab Kota Domisili"] || d["Kab kota korban"] || d.kabupatenKota_final || d.kabupatenKota || "-";
-      }
-      if (h.indexOf("provinsi domisili") !== -1 || h === "provinsi korban" || (h.indexOf("provinsi") !== -1 && (h.indexOf("korban") !== -1 || h.indexOf("pasien") !== -1 || h.indexOf("domisili") !== -1))) {
-        return d.provinsiDomisili || d["Provinsi Domisili"] || d["Provinsi domisili korban"] || d.provinsi || "-";
-      }
-      if (h.indexOf("biosekuriti") !== -1 || h.indexOf("biosecurity") !== -1) {
-        return d.biosekuriti || d["Biosekuriti"] || d["Biosekuriti Kandang"] || d["Biosecurity"] || d["Biosecurity Kandang"] || "-";
-      }
-      if (h.indexOf("pakan") !== -1) {
-        return d.pakan || d["Pakan"] || "-";
-      }
-      if (h.indexOf("sumber air") !== -1 || h === "sumberair") {
-        return d.sumberAir || d["Sumber Air"] || "-";
-      }
-      if (h.indexOf("asal hewan") !== -1 || h === "asalhewan") {
-        return d.asalHewan || d["Asal Hewan"] || "-";
-      }
-      // TANGGAL BERKUNJUNG KE FASKES (Prioritas sebelum Nama Faskes agar kolom "Tgl berkunjung difaskes" tidak tertukar!)
       if (
-        h.indexOf("berkunjung") !== -1 ||
-        h.indexOf("kunjung") !== -1 ||
-        (h.indexOf("tgl") !== -1 && (h.indexOf("faskes") !== -1 || h.indexOf("fasilitas") !== -1)) ||
-        (h.indexOf("tanggal") !== -1 && (h.indexOf("faskes") !== -1 || h.indexOf("fasilitas") !== -1)) ||
-        (h.indexOf("waktu") !== -1 && (h.indexOf("faskes") !== -1 || h.indexOf("fasilitas") !== -1)) ||
-        h === "tgl faskes" || h === "tanggal faskes"
+        h === "tanggal berkunjung ke faskes" ||
+        h === "tanggal berkunjung faskes" ||
+        h === "tgl berkunjung difaskes" ||
+        h === "tgl berkunjung di faskes" ||
+        h === "tgl berkunjung faskes" ||
+        h === "tgl berkunjung ke faskes" ||
+        h === "tgl kunjung faskes" ||
+        h === "tgl faskes" ||
+        h === "tanggal faskes"
       ) {
-        return d.tanggalBerkunjungFaskes || d["Tanggal Berkunjung ke Faskes"] || d["Tgl berkunjung difaskes"] || d["Tgl berkunjung di faskes"] || d["Tgl berkunjung faskes"] || d["Tanggal Berkunjung Faskes"] || d.tglBerkunjungFaskes || "-";
+        return d.tanggalBerkunjungFaskes || d["Tanggal Berkunjung ke Faskes"] || d["Tgl berkunjung difaskes"] || d["Tanggal Berkunjung Faskes"] || d.tglBerkunjungFaskes || "";
       }
-
-      // NAMA FASILITAS KESEHATAN (FASKES) - Kecualikan jika kolom memuat tanggal/waktu berkunjung
-      if (
-        (h.indexOf("faskes") !== -1 || h.indexOf("fasilitas kesehatan") !== -1 || (h.indexOf("puskesmas") !== -1 && h.indexOf("nama") !== -1)) &&
-        h.indexOf("berkunjung") === -1 &&
-        h.indexOf("kunjung") === -1 &&
-        h.indexOf("tgl") === -1 &&
-        h.indexOf("tanggal") === -1 &&
-        h.indexOf("waktu") === -1
-      ) {
-        return d.namaFaskes || d["Nama Faskes"] || d["Fasilitas Kesehatan"] || d.faskes || d.sumberLaporan || "-";
+      if (h === "nama faskes" || h === "namafaskes" || h === "fasilitas kesehatan" || h === "faskes" || h === "nama fasilitas kesehatan") {
+        return d.namaFaskes || d["Nama Faskes"] || d["Fasilitas Kesehatan"] || d.faskes || "";
       }
       if (h === "jenis kelamin korban" || h === "jk korban" || h === "jenis kelamin pasien" || h === "jk pasien" || h === "kelamin korban" || h === "jenis kelamin") {
-        return d.jkKorban || d.jkPasien || "-";
+        return d.jkKorban || d.jkPasien || "";
       }
       if (h === "kondisi umum korban" || h === "kondisiumumkorban" || h === "kondisi umum" || h === "kondisiumum" || h === "keadaan umum korban" || h === "keadaan umum" || h === "ku korban" || h === "ku") {
-        return d.kondisiUmumKorban || d.kondisiKorban || "-";
+        return d.kondisiUmumKorban || d.kondisiKorban || "";
       }
       if (h === "kondisi korban" || h === "kondisikorban" || h === "kondisi pasien" || h === "keadaan korban") {
-        return d.kondisiKorban || d.kondisiUmumKorban || "-";
+        return d.kondisiKorban || d.kondisiUmumKorban || "";
       }
       if (h === "kondisi luka" || h === "kondisi luka korban" || h === "kategori luka" || h === "derajat luka" || h === "luka") {
-        return d.kondisiLuka || "Kategori 1";
+        return d.kondisiLuka || "";
       }
       if (h === "lokasi luka" || h === "letak luka" || h === "bagian tubuh digigit" || h === "bagian tubuh" || h === "area luka") {
-        return d.lokasiLuka || "-";
+        return d.lokasiLuka || "";
       }
       if (h === "pertolongan pertama" || h === "cuci luka" || h === "pencucian luka" || h === "p3k") {
-        return d.pertolonganPertama || d.detailPertolongan || "-";
+        return d.pertolonganPertama || "";
       }
-      // Opsi Multi-Pilihan Pertolongan Pertama
-      if (h.indexOf("< 12") !== -1 || h.indexOf("<12") !== -1 || h.indexOf("kurang 12") !== -1) {
-        if (d.cuciLukaKurang12Jam && d.cuciLukaKurang12Jam !== "-") return d.cuciLukaKurang12Jam;
+      if (h === "detail pertolongan" || h === "detailpertolongan") {
+        return d.detailPertolongan || d["Detail Pertolongan"] || "";
+      }
+      if (h === "cuci luka < 12 jam" || h === "cuci luka <12 jam" || h === "cuci luka kurang 12 jam" || h === "< 12 jam" || h === "<12 jam") {
+        if (!isEmptyVal(d.cuciLukaKurang12Jam)) return d.cuciLukaKurang12Jam;
         var pStr1 = String(d.pertolonganPertama || "").toLowerCase();
-        return (pStr1.indexOf("< 12") !== -1 || pStr1.indexOf("<12") !== -1 || pStr1.indexOf("kurang 12") !== -1) ? "Ya" : "-";
+        return (pStr1.indexOf("< 12") !== -1 || pStr1.indexOf("<12") !== -1 || pStr1.indexOf("kurang 12") !== -1) ? "Ya" : "";
       }
-      if (h.indexOf("> 12") !== -1 || h.indexOf(">12") !== -1 || h.indexOf("lebih 12") !== -1) {
-        if (d.cuciLukaLebih12Jam && d.cuciLukaLebih12Jam !== "-") return d.cuciLukaLebih12Jam;
+      if (h === "cuci luka > 12 jam" || h === "cuci luka >12 jam" || h === "cuci luka lebih 12 jam" || h === "> 12 jam" || h === ">12 jam") {
+        if (!isEmptyVal(d.cuciLukaLebih12Jam)) return d.cuciLukaLebih12Jam;
         var pStr2 = String(d.pertolonganPertama || "").toLowerCase();
-        return (pStr2.indexOf("> 12") !== -1 || pStr2.indexOf(">12") !== -1 || pStr2.indexOf("lebih 12") !== -1) ? "Ya" : "-";
+        return (pStr2.indexOf("> 12") !== -1 || pStr2.indexOf(">12") !== -1 || pStr2.indexOf("lebih 12") !== -1) ? "Ya" : "";
       }
-      if (h.indexOf("var dosis 1") !== -1 || h.indexOf("1 dosis dan 1 dosis") !== -1 || (h.indexOf("var") !== -1 && h.indexOf("dosis 1") !== -1) || h === "var 1" || h === "vardosis1") {
-        if (d.varDosis1 && d.varDosis1 !== "-") return d.varDosis1;
+      if (h === "var dosis 1" || h === "var dosis 1, 1 dosis dan 1 dosis" || h === "var 1" || h === "vardosis1") {
+        if (!isEmptyVal(d.varDosis1)) return d.varDosis1;
         var pStr3 = String(d.pertolonganPertama || "").toLowerCase();
-        return (pStr3.indexOf("var dosis 1") !== -1 || pStr3.indexOf("1 dosis dan 1 dosis") !== -1 || (pStr3.indexOf("var") !== -1 && pStr3.indexOf("1 dosis") !== -1) || (pStr3.indexOf("var") !== -1 && pStr3.indexOf("dosis 1") !== -1)) ? "Ya" : "-";
+        return (pStr3.indexOf("var dosis 1") !== -1 || pStr3.indexOf("1 dosis dan 1 dosis") !== -1 || (pStr3.indexOf("var") !== -1 && pStr3.indexOf("1 dosis") !== -1)) ? "Ya" : "";
       }
-      if (h === "sar" || h.indexOf("serum anti rabies") !== -1 || h === "sar (serum anti rabies)" || (h.indexOf("sar") !== -1 && h.indexOf("pasar") === -1)) {
-        if (d.sar && d.sar !== "-") return d.sar;
+      if (h === "sar" || h === "serum anti rabies" || h === "sar (serum anti rabies)") {
+        if (!isEmptyVal(d.sar)) return d.sar;
         var pStr4 = String(d.pertolonganPertama || "");
-        return (/\bSAR\b/i.test(pStr4) || pStr4.toLowerCase().indexOf("serum anti rabies") !== -1) ? "Ya" : "-";
+        return (/\\bSAR\\b/i.test(pStr4) || pStr4.toLowerCase().indexOf("serum anti rabies") !== -1) ? "Ya" : "";
       }
       if (h === "tindakan kasus" || h === "tindakan terhadap kasus" || h === "tindakan terhadap korban" || h === "tindakan korban" || h === "tindakan medis" || h === "pemberian var") {
-        return d.tindakanKasus || "-";
+        return d.tindakanKasus || "";
+      }
+      if (h === "tindakan terhadap hpr" || h === "tindakan hpr" || h === "tindakanhpr" || h === "observasi hpr") {
+        return d.tindakanHPR || d["Tindakan terhadap HPR"] || "";
+      }
+      if (h === "tindakan masyarakat" || h === "tindakanmasyarakat") {
+        return d.tindakanMasyarakat || d["Tindakan Masyarakat"] || "";
       }
       if (h === "rekomendasi" || h === "rekomendasi tindak lanjut" || h === "tindak lanjut") {
-        return d.rekomendasi || "-";
+        return d.rekomendasi || "";
+      }
+      if (h === "foto dokumentasi" || h === "fotodokumentasi" || h === "foto") {
+        return d.fotoDokumentasi || d["Foto Dokumentasi"] || "";
       }
       if (h === "ketua tim pe" || h === "ketua tim" || h === "ketua") {
-        return d.timKetua || "-";
+        return d.timKetua || "";
       }
       if (h === "anggota tim pe" || h === "anggota tim" || h === "anggota" || h === "tim pe") {
-        return d.timAnggota || "-";
+        return d.timAnggota || "";
       }
       if (h === "tanggal pelaksanaan" || h === "tgl pelaksanaan" || h === "tanggal pe" || h === "tgl pe") {
-        return d.tanggalPelaksanaan || Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd");
+        return d.tanggalPelaksanaan || "";
       }
       if (h === "pelaksana (petugas)" || h === "pelaksana" || h === "nama pelaksana" || h === "nama petugas" || h === "petugas pe" || h === "petugas") {
-        return d.pelaksanaNama || "-";
+        return d.pelaksanaNama || "";
       }
       if (h === "nip pelaksana" || h === "nip" || h === "nip petugas") {
-        return d.pelaksanaNIP || "-";
+        return d.pelaksanaNIP || "";
       }
-      if (h.indexOf("status pemantauan") !== -1 || h === "status" || h === "status kasus") {
-        return d.statusPemantauan || d["Status Pemantauan"] || "-";
+      if (h === "status pemantauan" || h === "status pemantauan korban" || h === "status" || h === "status kasus") {
+        return d.statusPemantauan || d["Status Pemantauan"] || "";
       }
-      if (h.indexOf("hari observasi") !== -1 || h === "hari" || h === "hari ke") {
-        return d.hariObservasi !== undefined && d.hariObservasi !== null ? String(d.hariObservasi) : (d["Hari Observasi"] || d.hariObservasiKe ? String(d.hariObservasiKe) : "-");
+      if (h === "hari observasi" || h === "hari observasi ke" || h === "hari" || h === "hari ke") {
+        return d.hariObservasi !== undefined && d.hariObservasi !== null && String(d.hariObservasi).trim() !== ""
+          ? String(d.hariObservasi)
+          : (d["Hari Observasi"] !== undefined && d["Hari Observasi"] !== null && String(d["Hari Observasi"]).trim() !== ""
+            ? String(d["Hari Observasi"])
+            : (d.hariObservasiKe !== undefined && d.hariObservasiKe !== null && String(d.hariObservasiKe).trim() !== ""
+              ? String(d.hariObservasiKe)
+              : ""));
       }
-      if (h.indexOf("status hewan") !== -1 || h.indexOf("hewan observasi") !== -1) {
-        return d.statusHewanObservasi || d["Status Hewan Observasi"] || "-";
+      if (h === "hari pemantauan" || h === "haripemantauan") {
+        return d.hariPemantauan !== undefined && d.hariPemantauan !== null && String(d.hariPemantauan).trim() !== ""
+          ? String(d.hariPemantauan)
+          : (d["Hari Pemantauan"] !== undefined && d["Hari Pemantauan"] !== null ? String(d["Hari Pemantauan"]) : "");
       }
-      if ((h.indexOf("var") !== -1 && (h.indexOf("0") !== -1 || h.indexOf("nol") !== -1)) || h.indexOf("dosis 0") !== -1 || h.indexOf("dosis0") !== -1) {
-        return d.jadwalVAR_0 || d["Jadwal VAR Dosis 0"] || d.jadwalVARDosis0 || d.dosis0 || "-";
+      if (h === "tanggal pemantauan" || h === "tanggalpemantauan" || h === "tgl pemantauan") {
+        return d.tanggalPemantauan || d["Tanggal Pemantauan"] || "";
       }
-      if ((h.indexOf("var") !== -1 && (h.indexOf("3") !== -1 || h.indexOf("tiga") !== -1)) || h.indexOf("dosis 3") !== -1 || h.indexOf("dosis3") !== -1) {
-        return d.jadwalVAR_3 || d["Jadwal VAR Dosis 3"] || d.jadwalVARDosis3 || d.dosis3 || "-";
+      if (h === "tanggal observasi" || h === "tanggalobservasi" || h === "tgl observasi") {
+        return d.tanggalObservasi || d["Tanggal Observasi"] || "";
       }
-      if ((h.indexOf("var") !== -1 && (h.indexOf("7") !== -1 || h.indexOf("tujuh") !== -1)) || h.indexOf("dosis 7") !== -1 || h.indexOf("dosis7") !== -1) {
-        return d.jadwalVAR_7 || d["Jadwal VAR Dosis 7"] || d.jadwalVARDosis7 || d.dosis7 || "-";
+      if (h === "status hewan observasi" || h === "status observasi hewan") {
+        return d.statusHewanObservasi || d["Status Hewan Observasi"] || "";
       }
-      if ((h.indexOf("var") !== -1 && (h.indexOf("21") !== -1 || h.indexOf("dua satu") !== -1)) || h.indexOf("dosis 21") !== -1 || h.indexOf("dosis21") !== -1) {
-        return d.jadwalVAR_21 || d["Jadwal VAR Dosis 21"] || d.jadwalVARDosis21 || d.dosis21 || "-";
+      if (h === "jadwal var dosis 0" || h === "jadwal var 0" || h === "var dosis 0" || h === "dosis 0" || h === "dosis0") {
+        return d.jadwalVAR_0 || d["Jadwal VAR Dosis 0"] || d.jadwalVARDosis0 || d.dosis0 || "";
       }
-      if (h.indexOf("catatan") !== -1 || h.indexOf("perkembangan") !== -1 || h.indexOf("log") !== -1) {
-        return d.catatanPerkembanganHarian || d["Catatan Perkembangan Harian"] || d.catatanLogHarian || d.riwayatLogHarian || "-";
+      if (h === "jadwal var dosis 3" || h === "jadwal var 3" || h === "var dosis 3" || h === "dosis 3" || h === "dosis3") {
+        return d.jadwalVAR_3 || d["Jadwal VAR Dosis 3"] || d.jadwalVARDosis3 || d.dosis3 || "";
       }
-      if (h.indexOf("suhu") !== -1) {
-        return d.suhuTubuhTerkini || d.suhuTubuh || "-";
+      if (h === "jadwal var dosis 7" || h === "jadwal var 7" || h === "var dosis 7" || h === "dosis 7" || h === "dosis7") {
+        return d.jadwalVAR_7 || d["Jadwal VAR Dosis 7"] || d.jadwalVARDosis7 || d.dosis7 || "";
       }
-      if (h.indexOf("petugas pj") !== -1 || h.indexOf("pj monitoring") !== -1 || h.indexOf("petugas monitoring") !== -1) {
-        return d.petugasPJMonitoring || d["Petugas PJ Monitoring"] || d.petugasPJ || d.pelaksanaNama || "-";
+      if (h === "jadwal var dosis 21" || h === "jadwal var 21" || h === "var dosis 21" || h === "dosis 21" || h === "dosis21") {
+        return d.jadwalVAR_21 || d["Jadwal VAR Dosis 21"] || d.jadwalVARDosis21 || d.dosis21 || "";
       }
-      if (h.indexOf("nip pj") !== -1 || h.indexOf("nip monitoring") !== -1) {
-        return d.nipPJMonitoring || d["NIP PJ Monitoring"] || d.nipPJ || d.pelaksanaNIP || "-";
+      if (h === "catatan perkembangan harian" || h === "catatan harian" || h === "catatan perkembangan" || h === "log perkembangan" || h === "riwayat pemantauan") {
+        return d.catatanPerkembanganHarian || d["Catatan Perkembangan Harian"] || d.catatanLogHarian || d.riwayatLogHarian || "";
       }
-      if (h.indexOf("terakhir") !== -1 || h.indexOf("updated") !== -1 || h.indexOf("diperbarui") !== -1 || h.indexOf("diupdate") !== -1) {
+      if (h === "suhu tubuh terkini" || h === "suhu tubuh" || h === "suhu badan" || h === "suhutubuh" || h === "suhutubuhterkini") {
+        return d.suhuTubuhTerkini || d["Suhu Tubuh Terkini"] || d.suhuTubuh || "";
+      }
+      if (h === "petugas pj monitoring" || h === "pj monitoring" || h === "petugas monitoring") {
+        return d.petugasPJMonitoring || d["Petugas PJ Monitoring"] || d.petugasPJ || "";
+      }
+      if (h === "nip pj monitoring" || h === "nip monitoring" || h === "nippjmonitoring") {
+        return d.nipPJMonitoring || d["NIP PJ Monitoring"] || d.nipPJ || "";
+      }
+      if (h === "tanda tangan url" || h === "tandatanganurl") {
+        return d.tandaTanganUrl || d["Tanda Tangan URL"] || "";
+      }
+      if (h === "jenis tanda tangan" || h === "jenistandatangan") {
+        return d.jenisTandaTangan || d["Jenis Tanda Tangan"] || "";
+      }
+      if (h === "terakhir diperbarui" || h === "last updated" || h === "terakhirdiperbarui" || h === "lastupdated") {
         return d.lastUpdated || d["Terakhir Diperbarui"] || Utilities.formatDate(new Date(), "Asia/Jakarta", "dd/MM/yyyy HH:mm:ss");
       }
 
-      // 4. Pencarian dinamis ke seluruh properti objek (case-insensitive & pembersihan tanda baca)
-      // Menjamin setiap kolom baru/kustom di spreadsheet otomatis terisi dari data form
+      // 4. Pencarian dinamis tepat ke properti objek (case-insensitive tanpa tanda baca)
       var cleanHeaderNoPunct = h.replace(/[^a-z0-9]/g, "");
       var dataKeys = Object.keys(d);
       for (var dk = 0; dk < dataKeys.length; dk++) {
         var keyName = dataKeys[dk];
         var keyClean = keyName.toLowerCase().replace(/[^a-z0-9]/g, "");
-        if (keyClean === cleanHeaderNoPunct && d[keyName] !== undefined && d[keyName] !== null && String(d[keyName]).trim() !== "") {
+        if (keyClean === cleanHeaderNoPunct && !isEmptyVal(d[keyName])) {
           return String(d[keyName]).trim();
         }
       }
 
-      // 5. Positional fallback from rowValues array jika dikirim dari aplikasi frontend
-      if (d.rowValues && Array.isArray(d.rowValues) && colIdx < d.rowValues.length) {
-        var rowVal = d.rowValues[colIdx];
-        if (rowVal !== undefined && rowVal !== null && String(rowVal).trim() !== "") {
-          return String(rowVal).trim();
+      // 5. Positional fallback dari rowValues array hanya jika header di indeks sama
+      if (d.rowValues && Array.isArray(d.rowValues) && colIdx < d.rowValues.length && colIdx < OFFICIAL_HEADERS.length) {
+        if (String(OFFICIAL_HEADERS[colIdx]).toLowerCase().trim() === h && !isEmptyVal(d.rowValues[colIdx])) {
+          return String(d.rowValues[colIdx]).trim();
         }
       }
 
-      // 6. Positional fallback dari OFFICIAL_HEADERS index
-      if (colIdx < OFFICIAL_HEADERS.length) {
-        var officialColHeader = OFFICIAL_HEADERS[colIdx].toLowerCase();
-        var posKey = FIELD_MAP[officialColHeader];
-        if (posKey && d[posKey] !== undefined && d[posKey] !== null && String(d[posKey]).trim() !== "") {
-          return String(d[posKey]).trim();
-        }
-      }
-
-      return "-";
+      return "";
     }
 
     for (var colIdx = 0; colIdx < existingHeaders.length; colIdx++) {
       var rawHeaderText = String(existingHeaders[colIdx] || "");
       var calculatedVal = ambilNilaiKolomTepat(rawHeaderText, colIdx, data);
-      newRow.push(calculatedVal !== undefined && calculatedVal !== null && String(calculatedVal).trim() !== "" ? String(calculatedVal).trim() : "-");
+      newRow.push(calculatedVal !== undefined && calculatedVal !== null ? String(calculatedVal).trim() : "");
     }
 
-    // Pastikan sheet memiliki jumlah kolom yang memadai
     if (sheet.getMaxColumns() < newRow.length) {
       sheet.insertColumnsAfter(sheet.getMaxColumns(), newRow.length - sheet.getMaxColumns());
     }
 
-    // LOGIKA PENCARIAN BARIS UNTUK UPDATE ATAU INSERT BARU
+    // LOGIKA PENCARIAN BARIS: EXACT MATCH ID KASUS (TANPA indexOf, BARIS ID KOSONG TIDAK PERNAH COCOK)
     var targetRowIdx = -1;
     var lastRow = sheet.getLastRow();
+    var allData = null;
 
     if (lastRow > 1) {
-      // 1. Cari index kolom ID Kasus secara dinamis dari header
       var idColIdx = 0;
       for (var c = 0; c < existingHeaders.length; c++) {
-        var hName = String(existingHeaders[c] || "").toLowerCase().trim();
-        if (hName.indexOf("id") !== -1 || hName.indexOf("kasus") !== -1 || hName === "no") {
+        var hId = String(existingHeaders[c] || "").toLowerCase().trim();
+        if (hId === "id kasus" || hId === "id_kasus" || hId === "no kasus" || hId === "kode kasus") {
           idColIdx = c;
           break;
         }
       }
 
-      var allData = sheet.getRange(2, 1, lastRow - 1, existingHeaders.length).getValues();
+      allData = sheet.getRange(2, 1, lastRow - 1, existingHeaders.length).getValues();
       var searchId = String(data.id_kasus || "").toLowerCase().trim();
 
-      for (var r = 0; r < allData.length; r++) {
-        var rowValId = String(allData[r][idColIdx] || "").toLowerCase().trim();
-        if (searchId !== "" && (rowValId === searchId || rowValId.indexOf(searchId) !== -1 || searchId.indexOf(rowValId) !== -1)) {
-          targetRowIdx = r + 2;
-          break;
+      if (searchId !== "") {
+        for (var r = 0; r < allData.length; r++) {
+          var rowValId = String(allData[r][idColIdx] || "").toLowerCase().trim();
+          if (rowValId !== "" && rowValId === searchId) {
+            targetRowIdx = r + 2;
+            break;
+          }
         }
-      }
-
-      // 2. Jika belum ditemukan dengan ID, coba cocokkan dengan Nama Korban + Kelurahan
-      if (targetRowIdx < 0 && data.namaKorban) {
+      } else if (data.namaKorban) {
+        // Fallback Nama Korban + Kelurahan Domisili HANYA jika ID Kasus kosong
         var searchName = String(data.namaKorban).toLowerCase().trim();
-        var searchKel = String(data.kelurahan_final || data.kelurahan || "").toLowerCase().trim();
-        
+        var searchKelDom = String(data.kelurahanDomisili || data["Kelurahan Domisili"] || "").toLowerCase().trim();
+
         var nameColIdx = -1;
-        var kelColIdx = -1;
+        var kelDomColIdx = -1;
         for (var nc = 0; nc < existingHeaders.length; nc++) {
           var nhName = String(existingHeaders[nc] || "").toLowerCase().trim();
-          if (nhName.indexOf("korban") !== -1 && nhName.indexOf("nama") !== -1) nameColIdx = nc;
-          if (nhName.indexOf("kelurahan") !== -1 || nhName.indexOf("desa") !== -1) kelColIdx = nc;
+          if (nameColIdx < 0 && (nhName === "nama korban" || nhName === "nama pasien")) {
+            nameColIdx = nc;
+          }
+          if (kelDomColIdx < 0 && (nhName === "kelurahan domisili" || nhName === "kelurahan domisili korban" || nhName === "kelurahan korban")) {
+            kelDomColIdx = nc;
+          }
         }
 
-        if (nameColIdx >= 0) {
+        if (nameColIdx >= 0 && searchName !== "") {
           for (var r2 = 0; r2 < allData.length; r2++) {
             var rowName = String(allData[r2][nameColIdx] || "").toLowerCase().trim();
-            var rowKel = kelColIdx >= 0 ? String(allData[r2][kelColIdx] || "").toLowerCase().trim() : "";
-            if (rowName === searchName && (!searchKel || !rowKel || rowKel === searchKel)) {
+            var rowKelDom = kelDomColIdx >= 0 ? String(allData[r2][kelDomColIdx] || "").toLowerCase().trim() : "";
+            if (rowName === searchName && (searchKelDom === "" || rowKelDom === searchKelDom)) {
               targetRowIdx = r2 + 2;
               break;
             }
@@ -2095,75 +2314,19 @@ function prosesDataMasuk(data, action) {
     }
 
     if (targetRowIdx > 0) {
-      // PERBARUI (UPDATE) BARIS DATA YANG SUDAH ADA
-      // Pertahankan nilai lama di spreadsheet jika baris baru hanya berisi '-' atau kosong (misal riwayat catatan log atau timestamp pertama)
+      // PRESERVASI: SEMUA kolom dilindungi (jika nilai baru kosong/null/"-", pertahankan nilai lama di Sheet),
+      // kecuali kolom "Terakhir Diperbarui" yang selalu diperbarui.
       var existingRowValues = allData && allData[targetRowIdx - 2];
       if (existingRowValues && Array.isArray(existingRowValues)) {
-        for (var c = 0; c < existingHeaders.length; c++) {
-          var hName = String(existingHeaders[c] || "").toLowerCase().trim();
-          // Pertahankan catatan riwayat perkembangan harian lama jika newRow tidak membawa catatan baru
-          if (hName.indexOf("catatan") !== -1 || hName.indexOf("perkembangan") !== -1 || hName.indexOf("log") !== -1) {
-            var oldLogVal = String(existingRowValues[c] || "").trim();
-            var newLogVal = String(newRow[c] || "").trim();
-            if ((newLogVal === "-" || newLogVal === "" || newLogVal === "null") && oldLogVal !== "" && oldLogVal !== "-") {
-              newRow[c] = oldLogVal;
-            }
-          }
-          // Pertahankan status pemantauan jika newRow kosong/-
-          if (hName.indexOf("status pemantauan") !== -1 || hName === "status" || hName === "status kasus") {
-            var oldStatusVal = String(existingRowValues[c] || "").trim();
-            var newStatusVal = String(newRow[c] || "").trim();
-            if ((newStatusVal === "-" || newStatusVal === "" || newStatusVal === "null") && oldStatusVal !== "" && oldStatusVal !== "-") {
-              newRow[c] = oldStatusVal;
-            }
-          }
-          // Pertahankan hari observasi jika newRow kosong/0/-
-          if (hName.indexOf("hari observasi") !== -1 || hName.indexOf("hari pemantauan") !== -1 || hName === "hari" || hName === "hari ke") {
-            var oldHariVal = String(existingRowValues[c] || "").trim();
-            var newHariVal = String(newRow[c] || "").trim();
-            if ((newHariVal === "-" || newHariVal === "" || newHariVal === "0" || newHariVal === "null") && oldHariVal !== "" && oldHariVal !== "-" && oldHariVal !== "0") {
-              newRow[c] = oldHariVal;
-            }
-          }
-          // Pertahankan status hewan observasi jika newRow kosong/-
-          if (hName.indexOf("hewan observasi") !== -1 || (hName.indexOf("status hewan") !== -1 && hName.indexOf("kondisi") === -1)) {
-            var oldHewanObsVal = String(existingRowValues[c] || "").trim();
-            var newHewanObsVal = String(newRow[c] || "").trim();
-            if ((newHewanObsVal === "-" || newHewanObsVal === "" || newHewanObsVal === "null") && oldHewanObsVal !== "" && oldHewanObsVal !== "-") {
-              newRow[c] = oldHewanObsVal;
-            }
-          }
-          // Pertahankan jadwal VAR jika newRow kosong/-
-          if (hName.indexOf("var") !== -1 || hName.indexOf("dosis") !== -1) {
-            var oldVarVal = String(existingRowValues[c] || "").trim();
-            var newVarVal = String(newRow[c] || "").trim();
-            if ((newVarVal === "-" || newVarVal === "" || newVarVal === "null") && oldVarVal !== "" && oldVarVal !== "-") {
-              newRow[c] = oldVarVal;
-            }
-          }
-          // Pertahankan tanggal berkunjung faskes jika newRow kosong/-
-          if (hName.indexOf("berkunjung") !== -1 || (hName.indexOf("tgl") !== -1 && hName.indexOf("faskes") !== -1)) {
-            var oldTglFaskes = String(existingRowValues[c] || "").trim();
-            var newTglFaskes = String(newRow[c] || "").trim();
-            if ((newTglFaskes === "-" || newTglFaskes === "" || newTglFaskes === "null") && oldTglFaskes !== "" && oldTglFaskes !== "-") {
-              newRow[c] = oldTglFaskes;
-            }
-          }
-          // Pertahankan kelurahan/kecamatan/kabupaten domisili jika newRow kosong/-
-          if (hName.indexOf("domisili") !== -1 || hName.indexOf("korban") !== -1) {
-            var oldDomVal = String(existingRowValues[c] || "").trim();
-            var newDomVal = String(newRow[c] || "").trim();
-            if ((newDomVal === "-" || newDomVal === "" || newDomVal === "null") && oldDomVal !== "" && oldDomVal !== "-") {
-              newRow[c] = oldDomVal;
-            }
-          }
-          // Pertahankan timestamp submit awal jika newRow kosong
-          if (hName.indexOf("timestamp") !== -1 || hName.indexOf("waktu submit") !== -1) {
-            var oldTimeVal = String(existingRowValues[c] || "").trim();
-            var newTimeVal = String(newRow[c] || "").trim();
-            if ((newTimeVal === "-" || newTimeVal === "") && oldTimeVal !== "" && oldTimeVal !== "-") {
-              newRow[c] = oldTimeVal;
-            }
+        for (var cp = 0; cp < existingHeaders.length; cp++) {
+          var hExact = String(existingHeaders[cp] || "").toLowerCase().trim();
+          var isLastUpdatedCol = (hExact === "terakhir diperbarui" || hExact === "last updated" || hExact === "terakhirdiperbarui" || hExact === "lastupdated");
+          if (isLastUpdatedCol) continue;
+
+          var oldCellVal = existingRowValues[cp];
+          var newCellVal = newRow[cp];
+          if (isEmptyVal(newCellVal) && !isEmptyVal(oldCellVal)) {
+            newRow[cp] = oldCellVal;
           }
         }
       }
@@ -2176,8 +2339,22 @@ function prosesDataMasuk(data, action) {
         id_kasus: data.id_kasus,
         baris_ke: targetRowIdx
       };
+    } else if (isUpdateReq) {
+      // JANGAN appendRow duplikat ketika action=update namun ID Kasus tidak ditemukan!
+      return {
+        status: "error",
+        code: "id_not_found",
+        action_performed: "id_not_found",
+        message: "Data dengan ID Kasus " + (data.id_kasus || "(kosong)") + " tidak ditemukan di Spreadsheet. Update dibatalkan agar tidak membuat baris duplikat.",
+        id_kasus: data.id_kasus || ""
+      };
     } else {
-      // TAMBAHKAN (INSERT/APPEND) BARIS BARU
+      // CREATE BARU: ubah sel kosong murni menjadi "-" agar konsisten di Sheet
+      for (var ni = 0; ni < newRow.length; ni++) {
+        if (newRow[ni] === "" || newRow[ni] === null || newRow[ni] === undefined) {
+          newRow[ni] = "-";
+        }
+      }
       sheet.appendRow(newRow);
       return {
         status: "success",
@@ -2271,56 +2448,137 @@ export async function testAppsScriptHealth(targetUrl: string): Promise<{
 export async function sendToAppsScript(
   targetUrl: string,
   payload: Record<string, any>,
-  action: "create" | "update" = "create"
+  action: "create" | "update" | "delete" = "create"
 ): Promise<{ success: boolean; message: string; action_performed?: string }> {
   const cleanUrl = targetUrl.trim();
   if (!cleanUrl) {
     throw new Error("URL Web App kosong. Silakan atur di Pengaturan Google Sheets.");
   }
 
-  const namaKorbanVal = (payload.namaKorban || payload.namaPasien || payload["Nama Korban"] || payload["Nama Pasien"] || "").trim();
-  const noHpVal = (payload.noHpKorban || payload.noHpPasien || payload.kontakKorban || payload["No HP Korban"] || payload.kontakPemilik || "").trim();
-  const umurKorbanVal = (payload.umurKorban || payload.umurPasien || payload["Umur Korban"] || "").trim();
-  const alamatKorbanVal = (payload.alamatKorban || payload.alamatPasien || payload["Alamat Korban"] || "").trim();
-  const jkKorbanVal = (payload.jkKorban || payload.jkPasien || payload["Jenis Kelamin Korban"] || "").trim();
-  const kelurahanVal = (payload.kelurahan_final || payload.kelurahan || payload["Kelurahan"] || "Sananwetan").trim();
-  const kecamatanVal = (payload.kecamatan_final || payload.kecamatan || payload["Kecamatan"] || "Sananwetan").trim();
-  const kabKotaVal = (payload.kabupatenKota_final || payload.kabupatenKota || payload["Kabupaten/Kota"] || "Kota Blitar").trim();
-  const spesiesVal = (payload.spesies_final || payload.spesiesHPR || payload["Spesies HPR"] || "Anjing").trim();
-  const waktuKejadianVal = (payload.waktuKejadian || payload["Waktu Kejadian"] || new Date().toISOString().slice(0, 16)).trim();
-  const tglPelaksanaanVal = (payload.tanggalPelaksanaan || payload["Tanggal Pelaksanaan"] || new Date().toISOString().slice(0, 10)).trim();
-  const tanggalBerkunjungFaskesVal = (payload.tanggalBerkunjungFaskes || payload["Tanggal Berkunjung ke Faskes"] || payload["Tanggal Berkunjung Faskes"] || (payload as any).tanggalBerkunjungFaskes || "").trim();
-  const namaFaskesVal = (payload.namaFaskes || payload["Nama Faskes"] || payload["Faskes"] || payload["Fasilitas Kesehatan"] || (payload as any).namaFaskes || "Puskesmas Sananwetan").trim();
+  const resolvedAction: "create" | "update" | "delete" = action;
+  const resolvedCaseId = String(payload.id_kasus || payload.id || "").trim();
 
-  // Data pemantauan tambahan (kolom 37-46)
+  const submitViaHiddenIframe = (jsonBody: string) => {
+    const iframeId = "gas_hidden_submit_frame";
+    let iframe = document.getElementById(iframeId) as HTMLIFrameElement | null;
+    if (!iframe) {
+      iframe = document.createElement("iframe");
+      iframe.id = iframeId;
+      iframe.name = iframeId;
+      iframe.style.display = "none";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "none";
+      document.body.appendChild(iframe);
+    }
+
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = cleanUrl;
+    form.target = iframeId;
+    form.style.display = "none";
+
+    const payloadInput = document.createElement("input");
+    payloadInput.type = "hidden";
+    payloadInput.name = "payload";
+    payloadInput.value = jsonBody;
+    form.appendChild(payloadInput);
+
+    document.body.appendChild(form);
+    form.submit();
+    setTimeout(() => {
+      try { form.remove(); } catch (e) {}
+    }, 3000);
+  };
+
+  // Penanganan khusus aksi HAPUS: jangan timpa action, jangan buat riwayat lokal, jangan klaim sukses dari server
+  if (resolvedAction === "delete") {
+    const deletePayload: Record<string, any> = {
+      ...payload,
+      id_kasus: resolvedCaseId,
+      id: resolvedCaseId,
+      action: "delete",
+      is_update: false
+    };
+    const deleteJsonStr = JSON.stringify(deletePayload);
+
+    let deleteFetchSent = false;
+    try {
+      await fetch(cleanUrl, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: deleteJsonStr
+      });
+      deleteFetchSent = true;
+    } catch (errFetch) {
+      console.warn("Direct fetch delete attempt notice:", errFetch);
+    }
+
+    if (!deleteFetchSent) {
+      try {
+        submitViaHiddenIframe(deleteJsonStr);
+      } catch (errForm) {
+        console.warn("Iframe delete fallback notice:", errForm);
+      }
+    }
+
+    return {
+      success: true,
+      action_performed: "delete",
+      message: "Data dihapus dari tampilan. Tarik data ulang untuk memastikan data juga hilang dari Spreadsheet."
+    };
+  }
+
+  const strOrEmpty = (val: any): string => (val === null || val === undefined ? "" : String(val).trim());
+
+  const namaKorbanVal = strOrEmpty(payload.namaKorban || payload.namaPasien || payload["Nama Korban"] || payload["Nama Pasien"]);
+  const noHpVal = strOrEmpty(payload.noHpKorban || payload.noHpPasien || payload.kontakKorban || payload["No HP Korban"]);
+  const umurKorbanVal = formatUmurKorbanSafe(payload.umurKorban || payload.umurPasien || payload["Umur Korban"]);
+  const alamatKorbanVal = strOrEmpty(payload.alamatKorban || payload.alamatPasien || payload["Alamat Korban"]);
+  const jkKorbanVal = strOrEmpty(payload.jkKorban || payload.jkPasien || payload["Jenis Kelamin Korban"]);
+  const kelurahanVal = strOrEmpty(payload.kelurahan_final || payload.kelurahan || payload["Kelurahan"]);
+  const kecamatanVal = strOrEmpty(payload.kecamatan_final || payload.kecamatan || payload["Kecamatan"]);
+  const kabKotaVal = strOrEmpty(payload.kabupatenKota_final || payload.kabupatenKota || payload["Kabupaten/Kota"]);
+  const spesiesVal = strOrEmpty(payload.spesies_final || payload.spesiesHPR || payload["Spesies HPR"]);
+  const waktuKejadianVal = strOrEmpty(payload.waktuKejadian || payload["Waktu Kejadian"]);
+  const tglPelaksanaanVal = strOrEmpty(payload.tanggalPelaksanaan || payload["Tanggal Pelaksanaan"]);
+  const tanggalBerkunjungFaskesVal = strOrEmpty(payload.tanggalBerkunjungFaskes || payload["Tanggal Berkunjung ke Faskes"] || payload["Tanggal Berkunjung Faskes"]);
+  const namaFaskesVal = strOrEmpty(payload.namaFaskes || payload["Nama Faskes"] || payload["Faskes"] || payload["Fasilitas Kesehatan"]);
+
+  // Data pemantauan tambahan (kolom 37-46) - kosong dikirim kosong apa adanya
   const pAny = payload as any;
-  const statusPemantauanVal = (pAny.statusPemantauan || pAny["Status Pemantauan"] || "Dalam Pemantauan (Aktif)").trim();
+  const statusPemantauanVal = strOrEmpty(pAny.statusPemantauan || pAny["Status Pemantauan"]);
   const hariObservasiVal = pAny.hariObservasi !== undefined && pAny.hariObservasi !== null && String(pAny.hariObservasi).trim() !== ""
     ? pAny.hariObservasi
-    : (pAny["Hari Observasi"] !== undefined ? pAny["Hari Observasi"] : (pAny.hariObservasiKe !== undefined ? pAny.hariObservasiKe : "1"));
-  const statusHewanObservasiVal = (pAny.statusHewanObservasi || pAny["Status Hewan Observasi"] || "Sehat / Normal (Observasi)").trim();
-  const jadwalVAR_0Val = (pAny.jadwalVAR_0 || pAny["Jadwal VAR Dosis 0"] || pAny.jadwalVARDosis0 || pAny.dosis0 || "-").trim();
-  const jadwalVAR_3Val = (pAny.jadwalVAR_3 || pAny["Jadwal VAR Dosis 3"] || pAny.jadwalVARDosis3 || pAny.dosis3 || "-").trim();
-  const jadwalVAR_7Val = (pAny.jadwalVAR_7 || pAny["Jadwal VAR Dosis 7"] || pAny.jadwalVARDosis7 || pAny.dosis7 || "-").trim();
-  const jadwalVAR_21Val = (pAny.jadwalVAR_21 || pAny["Jadwal VAR Dosis 21"] || pAny.jadwalVARDosis21 || pAny.dosis21 || "-").trim();
-  const catatanPerkembanganHarianVal = (pAny.catatanPerkembanganHarian || pAny["Catatan Perkembangan Harian"] || pAny.catatanLogHarian || pAny.riwayatLogHarian || "-").trim();
-  const petugasPJMonitoringVal = (pAny.petugasPJMonitoring || pAny["Petugas PJ Monitoring"] || pAny.petugasPJ || (pAny.pelaksanaNama || "Petugas Puskesmas")).trim();
-  const lastUpdatedVal = (pAny.lastUpdated || pAny["Terakhir Diperbarui"] || new Date().toLocaleString("id-ID")).trim();
+    : (pAny["Hari Observasi"] !== undefined && pAny["Hari Observasi"] !== null && String(pAny["Hari Observasi"]).trim() !== ""
+      ? pAny["Hari Observasi"]
+      : (pAny.hariObservasiKe !== undefined && pAny.hariObservasiKe !== null && String(pAny.hariObservasiKe).trim() !== ""
+        ? pAny.hariObservasiKe
+        : ""));
+  const statusHewanObservasiVal = strOrEmpty(pAny.statusHewanObservasi || pAny["Status Hewan Observasi"]);
+  const jadwalVAR_0Val = strOrEmpty(pAny.jadwalVAR_0 || pAny["Jadwal VAR Dosis 0"] || pAny.jadwalVARDosis0 || pAny.dosis0);
+  const jadwalVAR_3Val = strOrEmpty(pAny.jadwalVAR_3 || pAny["Jadwal VAR Dosis 3"] || pAny.jadwalVARDosis3 || pAny.dosis3);
+  const jadwalVAR_7Val = strOrEmpty(pAny.jadwalVAR_7 || pAny["Jadwal VAR Dosis 7"] || pAny.jadwalVARDosis7 || pAny.dosis7);
+  const jadwalVAR_21Val = strOrEmpty(pAny.jadwalVAR_21 || pAny["Jadwal VAR Dosis 21"] || pAny.jadwalVARDosis21 || pAny.dosis21);
+  const catatanPerkembanganHarianVal = strOrEmpty(pAny.catatanPerkembanganHarian || pAny["Catatan Perkembangan Harian"] || pAny.catatanLogHarian || pAny.riwayatLogHarian);
+  const petugasPJMonitoringVal = strOrEmpty(pAny.petugasPJMonitoring || pAny["Petugas PJ Monitoring"] || pAny.petugasPJ || pAny.pelaksanaNama);
+  const lastUpdatedVal = strOrEmpty(pAny.lastUpdated || pAny["Terakhir Diperbarui"]);
 
-  const pertolonganStr = String(payload.pertolonganPertama || "").trim();
+  const pertolonganStr = strOrEmpty(payload.pertolonganPertama);
   const cuciKurang12Val = (
     pAny.cuciLukaKurang12Jam === "Ya" ||
     pertolonganStr.includes("< 12") ||
     pertolonganStr.includes("<12") ||
     pertolonganStr.toLowerCase().includes("kurang 12")
-  ) ? "Ya" : "-";
+  ) ? "Ya" : "";
 
   const cuciLebih12Val = (
     pAny.cuciLukaLebih12Jam === "Ya" ||
     pertolonganStr.includes("> 12") ||
     pertolonganStr.includes(">12") ||
     pertolonganStr.toLowerCase().includes("lebih 12")
-  ) ? "Ya" : "-";
+  ) ? "Ya" : "";
 
   const varDosis1Val = (
     pAny.varDosis1 === "Ya" ||
@@ -2328,15 +2586,15 @@ export async function sendToAppsScript(
     pertolonganStr.toLowerCase().includes("1 dosis dan 1 dosis") ||
     (pertolonganStr.toLowerCase().includes("var") && pertolonganStr.toLowerCase().includes("1 dosis")) ||
     (pertolonganStr.toLowerCase().includes("var") && pertolonganStr.toLowerCase().includes("dosis 1"))
-  ) ? "Ya" : "-";
+  ) ? "Ya" : "";
 
   const sarVal = (
     pAny.sar === "Ya" ||
     /\bSAR\b/i.test(pertolonganStr) ||
     pertolonganStr.toLowerCase().includes("serum anti rabies")
-  ) ? "Ya" : "-";
+  ) ? "Ya" : "";
 
-  const kondisiUmumKorbanVal = (
+  const kondisiUmumKorbanVal = strOrEmpty(
     pAny.kondisiUmumKorban ||
     pAny["Kondisi Umum Korban"] ||
     pAny["Kondisi Umum"] ||
@@ -2344,21 +2602,26 @@ export async function sendToAppsScript(
     pAny["Keadaan Umum"] ||
     pAny["KU Korban"] ||
     payload.kondisiKorban ||
-    pAny["Kondisi Korban"] ||
-    "Sehat"
-  ).trim();
+    pAny["Kondisi Korban"]
+  );
+
+  const umurHewanFormatted = payload.umurHewan
+    ? `${String(payload.umurHewan).trim()}${payload.satuanUmur ? ` ${String(payload.satuanUmur).trim()}` : ""}`.trim()
+    : "";
+
+  const timestampSubmitVal = payload.timestamp_submit || new Date().toISOString();
 
   const orderedRowValues = mapPayloadToRowValues({
     ...payload,
     kondisiUmumKorban: kondisiUmumKorbanVal,
     kondisiKorban: payload.kondisiKorban || kondisiUmumKorbanVal,
-    pertolonganPertama: pertolonganStr || payload.pertolonganPertama || "",
+    pertolonganPertama: pertolonganStr,
     cuciLukaKurang12Jam: cuciKurang12Val,
     cuciLukaLebih12Jam: cuciLebih12Val,
     varDosis1: varDosis1Val,
     sar: sarVal,
-    id_kasus: payload.id_kasus || "",
-    timestamp_submit: payload.timestamp_submit || new Date().toISOString(),
+    id_kasus: resolvedCaseId,
+    timestamp_submit: timestampSubmitVal,
     waktuKejadian: waktuKejadianVal,
     alamatKejadian: payload.alamatKejadian || "",
     kelurahan: kelurahanVal,
@@ -2367,19 +2630,19 @@ export async function sendToAppsScript(
     kecamatan_final: kecamatanVal,
     kabupatenKota: kabKotaVal,
     kabupatenKota_final: kabKotaVal,
-    provinsi: payload.provinsi || "Jawa Timur",
+    provinsi: payload.provinsi || "",
     sumberInfo: payload.sumberInfo || "",
     kronologi: payload.kronologi || "",
     spesiesHPR: spesiesVal,
     spesies_final: spesiesVal,
-    ras: payload.ras || "-",
+    ras: payload.ras || "",
     jkHewan: payload.jkHewan || "",
     umurHewan: payload.umurHewan || "",
-    satuanUmur: payload.satuanUmur || "Tahun",
+    satuanUmur: payload.satuanUmur || "",
     metodePelihara: payload.metodePelihara || "",
     kondisiHewan: payload.kondisiHewan || "",
     riwayatVaksin: payload.riwayatVaksin || "",
-    tanggalVaksin: payload.tanggalVaksin || "-",
+    tanggalVaksin: payload.tanggalVaksin || "",
     pemilikHewan: payload.pemilikHewan || "",
     alamatPemilik: payload.alamatPemilik || "",
     kontakPemilik: payload.kontakPemilik || "",
@@ -2393,7 +2656,7 @@ export async function sendToAppsScript(
     alamatPasien: alamatKorbanVal,
     jkKorban: jkKorbanVal,
     jkPasien: jkKorbanVal,
-    kondisiLuka: payload.kondisiLuka || "Kategori 1",
+    kondisiLuka: payload.kondisiLuka || "",
     lokasiLuka: payload.lokasiLuka || "",
     tindakanKasus: payload.tindakanKasus || "",
     rekomendasi: payload.rekomendasi || "",
@@ -2416,8 +2679,6 @@ export async function sendToAppsScript(
 
   const enhancedPayload: Record<string, any> = {
     ...payload,
-    action: action,
-    is_update: action === "update",
     rowValues: orderedRowValues,
     // Field standar
     tanggalBerkunjungFaskes: tanggalBerkunjungFaskesVal,
@@ -2456,8 +2717,8 @@ export async function sendToAppsScript(
     petugasPJMonitoring: petugasPJMonitoringVal,
     lastUpdated: lastUpdatedVal,
     // Alias Header Resmi Google Spreadsheet
-    "ID Kasus": payload.id_kasus || "",
-    "Waktu Submit": payload.timestamp_submit || new Date().toISOString(),
+    "ID Kasus": resolvedCaseId,
+    "Waktu Submit": timestampSubmitVal,
     "Waktu Kejadian": waktuKejadianVal,
     "Tanggal Berkunjung ke Faskes": tanggalBerkunjungFaskesVal,
     "Tanggal Berkunjung Faskes": tanggalBerkunjungFaskesVal,
@@ -2468,23 +2729,23 @@ export async function sendToAppsScript(
     "Kelurahan": kelurahanVal,
     "Kecamatan": kecamatanVal,
     "Kabupaten/Kota": kabKotaVal,
-    "Provinsi": payload.provinsi || "Jawa Timur",
+    "Provinsi": payload.provinsi || "",
     "Sumber Informasi": payload.sumberInfo || "",
     "Kronologi Kejadian": payload.kronologi || "",
     "Spesies HPR": spesiesVal,
-    "Ras Hewan": payload.ras || "-",
+    "Ras Hewan": payload.ras || "",
     "Jenis Kelamin Hewan": payload.jkHewan || "",
-    "Umur Hewan": payload.umurHewan ? `${payload.umurHewan} ${payload.satuanUmur || "Tahun"}`.trim() : "",
+    "Umur Hewan": umurHewanFormatted,
     "Metode Pemeliharaan": payload.metodePelihara || "",
     "Kondisi Hewan Saat Ini": payload.kondisiHewan || "",
     "Riwayat Vaksinasi": payload.riwayatVaksin || "",
-    "Tanggal Vaksinasi": payload.tanggalVaksin || "-",
+    "Tanggal Vaksinasi": payload.tanggalVaksin || "",
     "Nama Pemilik": payload.pemilikHewan || "",
     "Alamat Pemilik": payload.alamatPemilik || "",
     "Kontak Pemilik": payload.kontakPemilik || "",
     "Nama Korban": namaKorbanVal,
     "No HP Korban": noHpVal,
-    "Umur Korban": umurKorbanVal ? `${umurKorbanVal} Tahun` : "",
+    "Umur Korban": umurKorbanVal,
     "Alamat Korban": alamatKorbanVal,
     "Jenis Kelamin Korban": jkKorbanVal,
     "Kondisi Umum Korban": kondisiUmumKorbanVal,
@@ -2494,10 +2755,10 @@ export async function sendToAppsScript(
     "Kondisi Korban": payload.kondisiKorban || kondisiUmumKorbanVal,
     kondisiUmumKorban: kondisiUmumKorbanVal,
     kondisiKorban: payload.kondisiKorban || kondisiUmumKorbanVal,
-    "Kondisi Luka": payload.kondisiLuka || "Kategori 1",
+    "Kondisi Luka": payload.kondisiLuka || "",
     "Lokasi Luka": payload.lokasiLuka || "",
-    "Pertolongan Pertama": pertolonganStr || payload.pertolonganPertama || "",
-    "pertolonganPertama": pertolonganStr || payload.pertolonganPertama || "",
+    "Pertolongan Pertama": pertolonganStr,
+    "pertolonganPertama": pertolonganStr,
     "cuciLukaKurang12Jam": cuciKurang12Val,
     "cuciLukaLebih12Jam": cuciLebih12Val,
     "varDosis1": varDosis1Val,
@@ -2536,7 +2797,11 @@ export async function sendToAppsScript(
     "Kabupaten/Kota Domisili": payload.kabupatenKotaDomisili || "",
     provinsiDomisili: payload.provinsiDomisili || "",
     "Provinsi Domisili": payload.provinsiDomisili || "",
-    // Field Tambahan Hewan & Laporan
+    // Field Tambahan Hewan, Laporan, Identitas, Pemantauan & Tanda Tangan (Kolom 48-76)
+    tanggalKejadian: strOrEmpty(pAny.tanggalKejadian || pAny["Tanggal Kejadian"]),
+    "Tanggal Kejadian": strOrEmpty(pAny.tanggalKejadian || pAny["Tanggal Kejadian"]),
+    jamKejadian: strOrEmpty(pAny.jamKejadian || pAny["Jam Kejadian"]),
+    "Jam Kejadian": strOrEmpty(pAny.jamKejadian || pAny["Jam Kejadian"]),
     pakan: payload.pakan || "",
     "Pakan": payload.pakan || "",
     biosekuriti: payload.biosekuriti || "",
@@ -2548,10 +2813,37 @@ export async function sendToAppsScript(
     "Sumber Air": payload.sumberAir || "",
     asalHewan: payload.asalHewan || "",
     "Asal Hewan": payload.asalHewan || "",
-    sumberLaporan: payload.sumberLaporan || payload.sumberInfo || "",
-    "Sumber Laporan": payload.sumberLaporan || payload.sumberInfo || "",
+    sumberLaporan: strOrEmpty(payload.sumberLaporan || pAny["Sumber Laporan"]),
+    "Sumber Laporan": strOrEmpty(payload.sumberLaporan || pAny["Sumber Laporan"]),
+    detailPertolongan: strOrEmpty(payload.detailPertolongan || pAny["Detail Pertolongan"]),
+    "Detail Pertolongan": strOrEmpty(payload.detailPertolongan || pAny["Detail Pertolongan"]),
+    tindakanHPR: strOrEmpty(payload.tindakanHPR || pAny["Tindakan terhadap HPR"]),
+    "Tindakan terhadap HPR": strOrEmpty(payload.tindakanHPR || pAny["Tindakan terhadap HPR"]),
+    tindakanMasyarakat: strOrEmpty(payload.tindakanMasyarakat || pAny["Tindakan Masyarakat"]),
+    "Tindakan Masyarakat": strOrEmpty(payload.tindakanMasyarakat || pAny["Tindakan Masyarakat"]),
     fotoDokumentasi: payload.fotoDokumentasi || "",
-    "Foto Dokumentasi": payload.fotoDokumentasi || ""
+    "Foto Dokumentasi": payload.fotoDokumentasi || "",
+    nikKorban: strOrEmpty(pAny.nikKorban || pAny["NIK Korban"]),
+    "NIK Korban": strOrEmpty(pAny.nikKorban || pAny["NIK Korban"]),
+    nipPJMonitoring: strOrEmpty(pAny.nipPJMonitoring || pAny["NIP PJ Monitoring"]),
+    "NIP PJ Monitoring": strOrEmpty(pAny.nipPJMonitoring || pAny["NIP PJ Monitoring"]),
+    suhuTubuhTerkini: strOrEmpty(pAny.suhuTubuhTerkini || pAny["Suhu Tubuh Terkini"]),
+    "Suhu Tubuh Terkini": strOrEmpty(pAny.suhuTubuhTerkini || pAny["Suhu Tubuh Terkini"]),
+    tanggalPemantauan: strOrEmpty(pAny.tanggalPemantauan || pAny["Tanggal Pemantauan"]),
+    "Tanggal Pemantauan": strOrEmpty(pAny.tanggalPemantauan || pAny["Tanggal Pemantauan"]),
+    tanggalObservasi: strOrEmpty(pAny.tanggalObservasi || pAny["Tanggal Observasi"]),
+    "Tanggal Observasi": strOrEmpty(pAny.tanggalObservasi || pAny["Tanggal Observasi"]),
+    hariPemantauan: pAny.hariPemantauan !== undefined && pAny.hariPemantauan !== null ? pAny.hariPemantauan : "",
+    "Hari Pemantauan": pAny.hariPemantauan !== undefined && pAny.hariPemantauan !== null ? pAny.hariPemantauan : "",
+    tandaTanganUrl: strOrEmpty(payload.tandaTanganUrl || pAny["Tanda Tangan URL"]),
+    "Tanda Tangan URL": strOrEmpty(payload.tandaTanganUrl || pAny["Tanda Tangan URL"]),
+    jenisTandaTangan: strOrEmpty(payload.jenisTandaTangan || pAny["Jenis Tanda Tangan"]),
+    "Jenis Tanda Tangan": strOrEmpty(payload.jenisTandaTangan || pAny["Jenis Tanda Tangan"]),
+    // Properti kontrol selalu ditulis paling akhir agar tidak pernah tertimpa spread payload
+    timestamp_submit: timestampSubmitVal,
+    id_kasus: resolvedCaseId,
+    action: resolvedAction,
+    is_update: resolvedAction === "update"
   };
 
   const jsonStr = JSON.stringify(enhancedPayload);
@@ -2576,36 +2868,7 @@ export async function sendToAppsScript(
   // Strategy 2 (Fallback): Hidden form submit
   if (!fetchSucceeded) {
     try {
-      const iframeId = "gas_hidden_submit_frame";
-      let iframe = document.getElementById(iframeId) as HTMLIFrameElement | null;
-      if (!iframe) {
-        iframe = document.createElement("iframe");
-        iframe.id = iframeId;
-        iframe.name = iframeId;
-        iframe.style.display = "none";
-        iframe.style.width = "0";
-        iframe.style.height = "0";
-        iframe.style.border = "none";
-        document.body.appendChild(iframe);
-      }
-
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = cleanUrl;
-      form.target = iframeId;
-      form.style.display = "none";
-
-      const payloadInput = document.createElement("input");
-      payloadInput.type = "hidden";
-      payloadInput.name = "payload";
-      payloadInput.value = jsonStr;
-      form.appendChild(payloadInput);
-
-      document.body.appendChild(form);
-      form.submit();
-      setTimeout(() => {
-        try { form.remove(); } catch (e) {}
-      }, 3000);
+      submitViaHiddenIframe(jsonStr);
     } catch (errForm) {
       console.warn("Iframe fallback notice:", errForm);
     }
@@ -2613,10 +2876,8 @@ export async function sendToAppsScript(
 
   return {
     success: true,
-    action_performed: action,
-    message: action === "update"
-      ? "Pembaruan laporan berhasil dikirim ke Google Sheets!"
-      : "Data formulir baru berhasil dikirim ke Google Sheets!"
+    action_performed: resolvedAction,
+    message: "Terkirim, silakan Tarik Data untuk verifikasi."
   };
 }
 

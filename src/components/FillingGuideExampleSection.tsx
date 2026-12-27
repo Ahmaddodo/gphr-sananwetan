@@ -100,44 +100,83 @@ const DOT_STYLES: Record<TimelineEntry["tone"], string> = {
 interface FillingGuideExampleSectionProps {
   defaultOpen?: boolean;
   id?: string;
+  compactOnMobile?: boolean;
 }
 
 export const FillingGuideExampleSection: React.FC<FillingGuideExampleSectionProps> = ({
   defaultOpen = true,
-  id = "section-panduan-pengisian"
+  id = "section-panduan-pengisian",
+  compactOnMobile = false
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(defaultOpen);
 
   return (
     <section
       id={id}
-      className="rounded-3xl border border-blue-200 bg-white shadow-sm overflow-hidden"
+      className={
+        compactOnMobile && !isOpen
+          ? "rounded-2xl sm:rounded-3xl border border-blue-200 bg-white shadow-xs sm:shadow-sm overflow-hidden"
+          : "rounded-3xl border border-blue-200 bg-white shadow-sm overflow-hidden"
+      }
     >
       {/* Header Panduan Pengisian (bisa dilipat/dibuka) */}
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="w-full px-5 sm:px-7 py-4 sm:py-5 bg-linear-to-r from-blue-900 via-blue-800 to-indigo-900 text-white flex items-center justify-between gap-3 text-left cursor-pointer hover:brightness-105 transition"
+        className={
+          compactOnMobile && !isOpen
+            ? "w-full px-4 py-3 sm:px-7 sm:py-5 bg-white sm:bg-linear-to-r sm:from-blue-900 sm:via-blue-800 sm:to-indigo-900 text-blue-900 sm:text-white flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-blue-50/70 sm:hover:brightness-105 transition min-h-[48px]"
+            : "w-full px-5 sm:px-7 py-4 sm:py-5 bg-linear-to-r from-blue-900 via-blue-800 to-indigo-900 text-white flex items-center justify-between gap-3 text-left cursor-pointer hover:brightness-105 transition"
+        }
         aria-expanded={isOpen}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-            <BookOpen size={20} className="text-amber-300" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-blue-200 block">
-              Panduan Pengisian PE GHPR Sananwetan
-            </span>
-            <h2 className="text-base sm:text-xl font-black text-white leading-tight">
-              Contoh Pengisian Lengkap
-            </h2>
-          </div>
-        </div>
+        {compactOnMobile && !isOpen ? (
+          <>
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="h-8 w-8 sm:h-11 sm:w-11 rounded-xl sm:rounded-2xl bg-blue-50 sm:bg-white/15 border border-blue-200 sm:border-white/20 flex items-center justify-center shrink-0">
+                <BookOpen size={17} className="text-blue-700 sm:text-amber-300" />
+              </div>
+              <div className="min-w-0">
+                <span className="hidden sm:block text-[11px] font-bold uppercase tracking-wider text-blue-200">
+                  Panduan Pengisian PE GHPR Sananwetan
+                </span>
+                <span className="sm:hidden text-[13px] font-bold text-blue-900 leading-tight block">
+                  Lihat Panduan & Contoh
+                </span>
+                <h2 className="hidden sm:block text-xl font-black text-white leading-tight">
+                  Contoh Pengisian Lengkap
+                </h2>
+              </div>
+            </div>
 
-        <span className="inline-flex items-center gap-1 rounded-xl bg-white/15 border border-white/20 px-3 py-1.5 text-xs font-bold text-white shrink-0 whitespace-nowrap">
-          <span>{isOpen ? "Tutup" : "Lihat Contoh"}</span>
-          {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-        </span>
+            <span className="inline-flex items-center gap-1 rounded-xl bg-blue-50 sm:bg-white/15 border border-blue-200 sm:border-white/20 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-blue-800 sm:text-white shrink-0 whitespace-nowrap">
+              <span className="hidden sm:inline">Lihat Contoh</span>
+              <span className="sm:hidden">Buka</span>
+              <ChevronDown size={15} />
+            </span>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                <BookOpen size={20} className="text-amber-300" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-blue-200 block">
+                  Panduan Pengisian PE GHPR Sananwetan
+                </span>
+                <h2 className="text-base sm:text-xl font-black text-white leading-tight">
+                  Contoh Pengisian Lengkap
+                </h2>
+              </div>
+            </div>
+
+            <span className="inline-flex items-center gap-1 rounded-xl bg-white/15 border border-white/20 px-3 py-1.5 text-xs font-bold text-white shrink-0 whitespace-nowrap">
+              <span>{isOpen ? "Tutup" : "Lihat Contoh"}</span>
+              {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+            </span>
+          </>
+        )}
       </button>
 
       {isOpen && (

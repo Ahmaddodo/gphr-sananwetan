@@ -186,8 +186,10 @@ export async function syncSingleItem(
   updateQueueItem(item.id, { status: "syncing" });
 
   try {
-    let actionType: "create" | "update" = "create";
-    if (item.type === "edit_case" || item.type === "update_var" || item.type === "daily_log" || item.type === "status_update") {
+    let actionType: "create" | "update" | "delete" = "create";
+    if (item.payload?.action === "delete") {
+      actionType = "delete";
+    } else if (item.type === "edit_case" || item.type === "update_var" || item.type === "daily_log" || item.type === "status_update") {
       actionType = "update";
     }
 

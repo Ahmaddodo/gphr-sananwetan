@@ -30,23 +30,9 @@ export async function initializeAppSyncAndBustStaleCache(): Promise<void> {
   try {
     const storedVersion = localStorage.getItem(APP_CACHE_VERSION_KEY);
 
-    // 1. Jika ada upgrade versi atau instalasi baru, bersihkan sesi lama dan rekonsiliasi akun petugas
+    // 1. Jika ada upgrade versi atau instalasi baru, rekonsiliasi akun petugas tanpa menghapus kunci sesi aktif
     if (storedVersion !== CURRENT_APP_VERSION) {
-      console.log(`[CacheSync] Mendeteksi versi baru (${CURRENT_APP_VERSION}). Memperbarui akun & sinkronisasi...`);
-
-      // Bersihkan sesi aktif lama dari storage agar selalu menampilkan form login saat URL dibuka
-      try {
-        localStorage.removeItem("ghpr_active_user_access_profile_v2");
-        localStorage.removeItem("ghpr_active_user_profile");
-        localStorage.removeItem("ghpr_active_app_tab_v2");
-        localStorage.removeItem("ghpr_app_view_mode");
-      } catch (e) {}
-      try {
-        if (typeof sessionStorage !== "undefined") {
-          sessionStorage.removeItem("ghpr_active_user_access_profile_v2");
-          sessionStorage.removeItem("ghpr_active_app_tab_v2");
-        }
-      } catch (e) {}
+      console.log(`[CacheSync] Mendeteksi versi baru (${CURRENT_APP_VERSION}). Memperbarui akun & sinkronisasi tanpa menghapus sesi login...`);
 
       // Rekonsiliasi akun petugas: pastikan akun ada tanpa menimpa perubahan kustom dari spreadsheet
       try {

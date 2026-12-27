@@ -80,17 +80,23 @@ import {
   recordUserActivity,
   getLastUserActivityTimestamp,
   INACTIVITY_TIMEOUT_MS,
-  isSessionExpired,
+  isRememberMeSession,
+  getSessionExpiryReason,
+  getLastLogoutReason,
   pullAllCloudData,
   syncOfficerProfilesFromGoogleSheets,
   syncPatientsFromGoogleSheets,
-  isValidStatsRecord
+  isValidStatsRecord,
+  serializeDailyLogs,
+  serializeVarDose,
+  splitDateAndTime
 } from "./lib/patientMonitoring";
 import {
   applyCorrectionMetadata,
   evaluatePatientCorrectionAccess,
   formatWibDateTime,
   getUserRoleLabel,
+  isAdminOrKoordinator,
   OBSERVATION_DAYS,
   STATUS_SELESAI_OBSERVASI
 } from "./lib/correctionWindow";
@@ -113,6 +119,24 @@ const STORAGE_KEY_FORM = "ghpr_form_draft_data_v1";
 const STORAGE_KEY_STEP = "ghpr_form_draft_step_v1";
 const STORAGE_KEY_SAVED_AT = "ghpr_form_draft_time_v1";
 const STORAGE_KEY_EDITING_ID = "ghpr_form_editing_case_id_v1";
+const STORAGE_KEY_FLEXIBLE_MODE = "ghpr_form_flexible_mode_v2";
+
+interface CoreRequiredFieldItem {
+  key: keyof FormGHPRData;
+  label: string;
+  sectionId: number;
+}
+
+const CORE_REQUIRED_FIELDS: CoreRequiredFieldItem[] = [
+  { key: "namaKorban", label: "Nama Korban", sectionId: 1 },
+  { key: "umurKorban", label: "Umur Korban", sectionId: 1 },
+  { key: "jkKorban", label: "Jenis Kelamin Korban", sectionId: 1 },
+  { key: "kelurahanDomisili", label: "Kelurahan Domisili", sectionId: 1 },
+  { key: "tanggalKejadian", label: "Tanggal Kejadian", sectionId: 2 },
+  { key: "kelurahan", label: "Kelurahan Lokasi Kejadian", sectionId: 2 },
+  { key: "spesiesHPR", label: "Spesies HPR", sectionId: 3 },
+  { key: "kondisiHewan", label: "Kondisi Hewan", sectionId: 3 }
+];
 const STORAGE_KEY_ACTIVE_TAB = "ghpr_active_app_tab_v2";
 
 const initialFormState: FormGHPRData = {
@@ -340,60 +364,58 @@ export default function App() {
   const [sheetConfig, setSheetConfig] = useState<ConnectedSheetConfig>(() => getSavedSheetConfig());
 
   const [currentUser, setCurrentUser] = useState<UserAccessProfile | null>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const params = new URLSearchParams(window.location.search);
-        const hash = window.location.hash;
-        if (
-          params.get("login") === "1" ||
-          params.get("login") === "true" ||
-          params.get("auth") === "1" ||
-          params.get("masuk") === "1" ||
-          params.get("action") === "login" ||
-          hash === "#login"
-        ) {
-          logoutPetugas();
-          return null;
-        }
-      } catch (e) {}
-    }
     return getActiveUserProfile();
   });
 
-  // Mode Form Fleksibel (Revisi tanpa tanda bintang *, seluruh isian boleh dikosongi untuk input pasien baru)
+  // Mode Form Fleksibel (Bebas Bintang): default false untuk semua pengguna (kunci versi baru, abaikan kunci lama)
   const [isFlexibleMode, setIsFlexibleMode] = useState<boolean>(() => {
     try {
-      const stored = localStorage.getItem("ghpr_form_flexible_mode");
-      if (stored !== null) return stored === "true";
-      const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
-      if (params && (params.get("flexible") === "1" || params.get("mode") === "flexible" || params.get("user") === "admin")) return true;
-      const user = getActiveUserProfile();
-      if (user && (user.username.toLowerCase() === "admin" || user.role === "admin" || user.isKoordinator)) return true;
-      return true; // Default aktif untuk mempermudah perekaman pasien baru tanpa terhalang bintang merah
+      const stored = localStorage.getItem(STORAGE_KEY_FLEXIBLE_MODE);
+      return stored === "true";
     } catch {
-      return true;
+      return false;
     }
   });
+  const [missingCoreFields, setMissingCoreFields] = useState<CoreRequiredFieldItem[]>([]);
+
+  const isAdminOrKoordinatorUser = isAdminOrKoordinator(currentUser);
+  const isEffectiveFlexibleMode = isAdminOrKoordinatorUser && isFlexibleMode;
 
   const toggleFlexibleMode = (val?: boolean) => {
+    if (!isAdminOrKoordinator(currentUser)) return;
     const nextVal = typeof val === "boolean" ? val : !isFlexibleMode;
     setIsFlexibleMode(nextVal);
     try {
-      localStorage.setItem("ghpr_form_flexible_mode", String(nextVal));
+      localStorage.setItem(STORAGE_KEY_FLEXIBLE_MODE, String(nextVal));
     } catch (e) {}
     setErrors({});
+    setMissingCoreFields([]);
     setSubmitError("");
   };
 
-  // Notifikasi Sesi Berakhir Otomatis (Inactivity Timeout 1 Jam)
+  // Notifikasi Sesi Berakhir Otomatis (hanya jika benar-benar kedaluwarsa atau tidak aktif 1 jam)
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string>(() => {
-    if (typeof window !== "undefined" && isSessionExpired()) {
+    if (typeof window === "undefined") return "";
+    const active = getActiveUserProfile();
+    if (active) return "";
+    const last = getLastLogoutReason();
+    if (last?.reason === "tidak-aktif-1-jam") {
       return "Sesi Anda telah berakhir secara otomatis karena tidak ada aktivitas selama 1 jam. Silakan masuk kembali.";
+    }
+    if (last?.reason === "kedaluwarsa") {
+      return "Masa berlaku sesi login Anda telah habis. Silakan masuk kembali.";
     }
     return "";
   });
 
-  // Listener Aktivitas Pengguna & Pemantau Inaktivitas 1 Jam (60 menit)
+  // Peringatan ringan bila sinkronisasi akun belum memuat username aktif (sesi tetap berjalan)
+  const [accountSyncWarning, setAccountSyncWarning] = useState<string>("");
+  const currentUserRef = useRef<UserAccessProfile | null>(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  // Listener Aktivitas Pengguna & Pemantau Inaktivitas 1 Jam (HANYA untuk sesi tanpa "Ingat saya")
   useEffect(() => {
     if (!currentUser) return;
 
@@ -403,7 +425,7 @@ export default function App() {
     let lastRecordedTs = 0;
     const handleUserActivity = () => {
       const now = Date.now();
-      // Throttle: simpan ke localStorage maksimal tiap 3 detik untuk efisiensi
+      // Throttle: simpan maksimal tiap 3 detik untuk efisiensi
       if (now - lastRecordedTs > 3000) {
         lastRecordedTs = now;
         recordUserActivity();
@@ -426,12 +448,21 @@ export default function App() {
 
     // Pengecekan interval berkala setiap 10 detik
     const inactivityInterval = setInterval(() => {
-      const lastActive = getLastUserActivityTimestamp();
-      const elapsed = Date.now() - lastActive;
+      // Sesi "Ingat saya" tidak boleh logout karena tidak aktif 1 jam — hanya cek kedaluwarsa 7 hari
+      if (isRememberMeSession()) {
+        const expReason = getSessionExpiryReason();
+        if (expReason === "kedaluwarsa") {
+          logoutPetugas("kedaluwarsa");
+          setCurrentUser(null);
+          setSessionExpiredNotice("Masa berlaku sesi login Anda telah habis. Silakan masuk kembali.");
+        }
+        return;
+      }
 
-      if (elapsed >= INACTIVITY_TIMEOUT_MS) {
-        // Otomatis logout karena tidak aktif selama 1 jam
-        logoutPetugas();
+      const lastActive = getLastUserActivityTimestamp();
+      if (lastActive > 0 && Date.now() - lastActive >= INACTIVITY_TIMEOUT_MS) {
+        // Otomatis logout karena tidak aktif selama 1 jam (tanpa Ingat Saya)
+        logoutPetugas("tidak-aktif-1-jam");
         setCurrentUser(null);
         setShowLoginModal(false);
         setShowSearchModal(false);
@@ -442,6 +473,18 @@ export default function App() {
         setShowOfflineModal(false);
         setSessionExpiredNotice(
           "Sesi Anda telah berakhir secara otomatis karena tidak ada aktivitas selama 1 jam. Silakan masuk kembali."
+        );
+        return;
+      }
+
+      const expReason = getSessionExpiryReason();
+      if (expReason) {
+        logoutPetugas(expReason);
+        setCurrentUser(null);
+        setSessionExpiredNotice(
+          expReason === "tidak-aktif-1-jam"
+            ? "Sesi Anda telah berakhir secara otomatis karena tidak ada aktivitas selama 1 jam. Silakan masuk kembali."
+            : "Masa berlaku sesi login Anda telah habis. Silakan masuk kembali."
         );
       }
     }, 10000);
@@ -477,6 +520,7 @@ export default function App() {
   useEffect(() => {
     const handleOfficersSync = () => {
       const refreshed = getActiveUserProfile();
+      // Jangan pernah mengosongkan currentUser dari event sinkronisasi latar belakang
       if (refreshed) {
         setCurrentUser(refreshed);
       }
@@ -496,16 +540,17 @@ export default function App() {
     };
   }, []);
 
-  // Otomatis logout & buka modal login jika server menolak token (tidak valid / kedaluwarsa)
+  // Otomatis logout & buka modal login jika server secara eksplisit menolak sesi (bukan karena token kosong)
   useEffect(() => {
     const handleSessionInvalid = (evt: Event) => {
-      const detail = (evt as CustomEvent<{ reason?: string }>).detail;
-      logoutPetugas();
+      const detail = (evt as CustomEvent<{ reason?: string; code?: string }>).detail;
+      if (detail?.code === "empty_token") return;
+      logoutPetugas("kedaluwarsa");
       setCurrentUser(null);
       setIsAdminMode(false);
       setActiveTab("home");
       setSessionExpiredNotice(
-        detail?.reason || "Sesi login Anda tidak valid atau telah kedaluwarsa. Silakan login kembali."
+        detail?.reason || "Masa berlaku sesi login Anda telah habis. Silakan login kembali."
       );
       setLoginModalKey((k) => k + 1);
       setShowLoginModal(true);
@@ -563,10 +608,15 @@ export default function App() {
   }, [webAppUrl]);
 
   useEffect(() => {
-    // Jalankan sinkronisasi cloud otomatis saat aplikasi pertama kali dimuat
+    // Jalankan sinkronisasi cloud otomatis saat aplikasi pertama kali dimuat (tidak pernah logout)
     pullAllCloudData(webAppUrl)
       .then((res) => {
         handleRefreshPatients();
+        if (res.sessionSyncWarning && currentUserRef.current) {
+          setAccountSyncWarning(res.sessionSyncWarning);
+        } else {
+          setAccountSyncWarning("");
+        }
         const refreshedUser = getActiveUserProfile();
         if (refreshedUser) {
           setCurrentUser(refreshedUser);
@@ -616,6 +666,7 @@ export default function App() {
   const handleLoginSuccess = (user: UserAccessProfile) => {
     setCurrentUser(user);
     setSessionExpiredNotice("");
+    setAccountSyncWarning("");
 
     const isUserAdmin = (user.username || "").toLowerCase() === "admin";
     const wilayahLabel =
@@ -671,9 +722,10 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    logoutPetugas();
+    logoutPetugas("manual");
     setLoginModalKey((k) => k + 1);
     setCurrentUser(null);
+    setAccountSyncWarning("");
     setShowLoginModal(false);
     setSessionExpiredNotice("");
     setActiveTab("home");
@@ -695,7 +747,35 @@ export default function App() {
       });
   };
 
+  const flushPendingDraftNow = useCallback(() => {
+    if (draftDebounceTimerRef.current === null) return;
+    window.clearTimeout(draftDebounceTimerRef.current);
+    draftDebounceTimerRef.current = null;
+    const snap = latestDraftSnapshotRef.current;
+    if (!hasMeaningfulDraftContent(snap.formData, initialFormState)) return;
+    const now = Date.now();
+    const ok = saveDraft({
+      version: 1,
+      formData: snap.formData,
+      activeSection: snap.activeSection,
+      savedAt: now,
+      editingCaseId: snap.editingCaseId
+    });
+    if (ok) {
+      setDraftSaveState("saved");
+      setDraftSavedAt(now);
+      setLastSavedTime(formatDraftTimeOnly(now));
+      setHasSavedDraft(true);
+    } else {
+      setDraftSaveState("error");
+    }
+  }, []);
+
   const handleSwitchTab = (tab: ActiveAppTab) => {
+    if (activeTab === "form" && tab !== "form") {
+      flushPendingDraftNow();
+    }
+
     if (tab === "home") {
       setActiveTab("home");
       try {
@@ -707,24 +787,28 @@ export default function App() {
       return;
     }
 
-    if (tab === "monitoring" && !currentUser) {
+    const activeProfile = currentUserRef.current || currentUser || getActiveUserProfile();
+    if (tab === "monitoring" && !activeProfile) {
       setShowLoginModal(true);
       return;
     }
+    if (tab === "monitoring" && !currentUser && activeProfile) {
+      setCurrentUser(activeProfile);
+    }
 
-    const isUserAdmin = (currentUser?.username || "").toLowerCase() === "admin";
+    const isUserAdmin = (activeProfile?.username || "").toLowerCase() === "admin";
     if (!isUserAdmin) {
       if (tab === "settings") {
-        setActiveTab(currentUser ? "monitoring" : "home");
+        setActiveTab(activeProfile ? "monitoring" : "home");
         return;
       }
       if (tab === "form" && !editingCaseId) {
-        setActiveTab(currentUser ? "monitoring" : "home");
+        setActiveTab(activeProfile ? "monitoring" : "home");
         return;
       }
     }
     if (tab === "settings" && !isAdminMode) {
-      setActiveTab(currentUser ? "monitoring" : "home");
+      setActiveTab(activeProfile ? "monitoring" : "home");
       return;
     }
     setActiveTab(tab);
@@ -737,8 +821,19 @@ export default function App() {
 
     if (tab === "monitoring") {
       pullAllCloudData(webAppUrl)
-        .then(() => handleRefreshPatients())
-        .catch(() => {});
+        .then((res) => {
+          handleRefreshPatients();
+          if (res.sessionSyncWarning && (currentUserRef.current || getActiveUserProfile())) {
+            setAccountSyncWarning(res.sessionSyncWarning);
+          } else {
+            setAccountSyncWarning("");
+          }
+        })
+        .catch(() => {
+          if (currentUserRef.current || getActiveUserProfile()) {
+            setAccountSyncWarning("Data akun belum tersinkron, sesi tetap berjalan.");
+          }
+        });
     }
   };
 
@@ -749,7 +844,49 @@ export default function App() {
       setTimeout(() => setResetSuccessMessage(""), 4000);
       return;
     }
-    handleNewReport();
+
+    flushPendingDraftNow();
+
+    // Jangan hapus draft pasien baru yang sudah tersimpan; pulihkan agar petugas bisa melanjutkan
+    const existingDraft = loadDraft(initialFormState);
+    if (existingDraft && !existingDraft.editingCaseId) {
+      const restoredForm: FormGHPRData = {
+        ...initialFormState,
+        ...existingDraft.formData,
+        pelaksanaNama: DEFAULT_PELAKSANA_NAMA,
+        pelaksanaNIP: DEFAULT_PELAKSANA_NIP,
+        tandaTanganUrl: getOfficialSignatureUrl(existingDraft.formData.tandaTanganUrl),
+        jenisTandaTangan: "gambar",
+        tandaTanganOtomatis: false
+      };
+      suppressNextAutoSaveRef.current = false;
+      latestDraftSnapshotRef.current = {
+        formData: restoredForm,
+        activeSection: existingDraft.activeSection,
+        editingCaseId: null
+      };
+      setFormData(restoredForm);
+      setEditingCaseId(null);
+      setActiveSection(existingDraft.activeSection);
+      setHasSavedDraft(true);
+      setDraftSavedAt(existingDraft.savedAt);
+      setLastSavedTime(formatDraftTimeOnly(existingDraft.savedAt));
+      setDraftSaveState("saved");
+      setShowDraftRestoreBanner(true);
+      setErrors({});
+      setMissingCoreFields([]);
+      setSubmitError("");
+      setSubmittedData(null);
+      try {
+        localStorage.removeItem(STORAGE_KEY_EDITING_ID);
+        if (typeof sessionStorage !== "undefined") {
+          sessionStorage.removeItem(STORAGE_KEY_EDITING_ID);
+        }
+      } catch (e) {}
+    } else {
+      handleNewReport();
+    }
+
     setActiveTab("form");
     setIsAdminMode(true);
     try {
@@ -1062,43 +1199,19 @@ export default function App() {
 
   // Pastikan perubahan terakhir ikut tersimpan saat petugas mengunci HP / menutup tab sebelum 500ms selesai
   useEffect(() => {
-    const flushDraftNow = () => {
-      if (draftDebounceTimerRef.current === null) return;
-      window.clearTimeout(draftDebounceTimerRef.current);
-      draftDebounceTimerRef.current = null;
-      const snap = latestDraftSnapshotRef.current;
-      if (!hasMeaningfulDraftContent(snap.formData, initialFormState)) return;
-      const now = Date.now();
-      const ok = saveDraft({
-        version: 1,
-        formData: snap.formData,
-        activeSection: snap.activeSection,
-        savedAt: now,
-        editingCaseId: snap.editingCaseId
-      });
-      if (ok) {
-        setDraftSaveState("saved");
-        setDraftSavedAt(now);
-        setLastSavedTime(formatDraftTimeOnly(now));
-        setHasSavedDraft(true);
-      } else {
-        setDraftSaveState("error");
-      }
-    };
-
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
-        flushDraftNow();
+        flushPendingDraftNow();
       }
     };
 
-    window.addEventListener("pagehide", flushDraftNow);
+    window.addEventListener("pagehide", flushPendingDraftNow);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      window.removeEventListener("pagehide", flushDraftNow);
+      window.removeEventListener("pagehide", flushPendingDraftNow);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, []);
+  }, [flushPendingDraftNow]);
 
   const handleResetForm = () => {
     setShowResetModal(true);
@@ -1206,7 +1319,8 @@ export default function App() {
         : initialFormState.pelaksanaNIP
   });
 
-  const clearDraftAndResetState = (noticeMessage: string, preserveSubmittedData = false) => {
+  // Fungsi khusus bersihkan draft & penanda edit form — TIDAK PERNAH menyentuh kunci sesi login
+  const clearFormDraftOnly = () => {
     if (draftDebounceTimerRef.current !== null) {
       window.clearTimeout(draftDebounceTimerRef.current);
       draftDebounceTimerRef.current = null;
@@ -1221,6 +1335,10 @@ export default function App() {
     } catch {
       // abaikan
     }
+  };
+
+  const clearDraftAndResetState = (noticeMessage: string, preserveSubmittedData = false) => {
+    clearFormDraftOnly();
 
     const resetState = buildBlankFormState();
     latestDraftSnapshotRef.current = {
@@ -1239,6 +1357,7 @@ export default function App() {
     setDraftSaveState("idle");
     setShowDraftRestoreBanner(false);
     setErrors({});
+    setMissingCoreFields([]);
     if (!preserveSubmittedData) {
       setSubmittedData(null);
     }
@@ -1267,6 +1386,8 @@ export default function App() {
   };
 
   const updateField = (field: keyof FormGHPRData, value: string) => {
+    // Pastikan edit nyata dari pengguna tidak pernah terlewati oleh suppressNextAutoSaveRef
+    suppressNextAutoSaveRef.current = false;
     setFormData((prev) => ({
       ...prev,
       [field]: value,
@@ -1294,6 +1415,17 @@ export default function App() {
       if (field === "riwayatVaksin" && value !== "Ya") delete next.tanggalVaksin;
       if (field === "tanggalKejadian") delete next.waktuKejadian;
       return next;
+    });
+    setMissingCoreFields((prev) => {
+      if (prev.length === 0) return prev;
+      return prev.filter((item) => {
+        if (item.key === field) return false;
+        if (field === "kelurahanCustom" && item.key === "kelurahan") return false;
+        if (field === "kelurahanDomisiliCustom" && item.key === "kelurahanDomisili") return false;
+        if (field === "spesiesLain" && item.key === "spesiesHPR") return false;
+        if (field === "waktuKejadian" && item.key === "tanggalKejadian") return false;
+        return true;
+      });
     });
   };
 
@@ -1323,11 +1455,82 @@ export default function App() {
     return (data.kabupatenKota || "").trim();
   };
 
+  const collectCoreRequiredErrors = (): { errs: FormErrors; missing: CoreRequiredFieldItem[] } => {
+    const errs: FormErrors = {};
+    const missing: CoreRequiredFieldItem[] = [];
+
+    if (!formData.namaKorban?.trim()) {
+      errs.namaKorban = "Wajib diisi";
+      missing.push(CORE_REQUIRED_FIELDS[0]);
+    }
+    if (!formData.umurKorban?.toString().trim()) {
+      errs.umurKorban = "Wajib diisi";
+      missing.push(CORE_REQUIRED_FIELDS[1]);
+    }
+    if (!formData.jkKorban?.trim()) {
+      errs.jkKorban = "Wajib dipilih";
+      missing.push(CORE_REQUIRED_FIELDS[2]);
+    }
+
+    const domisiliRaw = (formData.kelurahanDomisili || "").trim();
+    const domisiliFinal = isOther(domisiliRaw)
+      ? (formData.kelurahanDomisiliCustom || "").trim()
+      : domisiliRaw;
+    if (!domisiliRaw) {
+      errs.kelurahanDomisili = "Wajib diisi";
+      missing.push(CORE_REQUIRED_FIELDS[3]);
+    } else if (isOther(domisiliRaw) && !domisiliFinal) {
+      errs.kelurahanDomisili = "Wajib ketik kelurahan domisili manual";
+      missing.push(CORE_REQUIRED_FIELDS[3]);
+    }
+
+    const hasTanggalKejadian = Boolean(
+      formData.tanggalKejadian?.trim() || formData.waktuKejadian?.trim()
+    );
+    if (!hasTanggalKejadian) {
+      errs.tanggalKejadian = "Wajib diisi";
+      missing.push(CORE_REQUIRED_FIELDS[4]);
+    }
+
+    const kel = getFinalKelurahan();
+    if (!formData.kelurahan?.trim()) {
+      errs.kelurahan = "Wajib diisi";
+      missing.push(CORE_REQUIRED_FIELDS[5]);
+    } else if (isOther(formData.kelurahan) && !kel) {
+      errs.kelurahanCustom = "Wajib ketik kelurahan manual";
+      missing.push(CORE_REQUIRED_FIELDS[5]);
+    }
+
+    if (!formData.spesiesHPR?.trim()) {
+      errs.spesiesHPR = "Wajib dipilih";
+      missing.push(CORE_REQUIRED_FIELDS[6]);
+    } else if (formData.spesiesHPR === "Lainnya" && !formData.spesiesLain?.trim()) {
+      errs.spesiesLain = "Wajib sebutkan spesies";
+      missing.push(CORE_REQUIRED_FIELDS[6]);
+    }
+
+    if (!formData.kondisiHewan?.trim()) {
+      errs.kondisiHewan = "Wajib dipilih";
+      missing.push(CORE_REQUIRED_FIELDS[7]);
+    }
+
+    return { errs, missing };
+  };
+
   const validateStep = (currentStep: number): boolean => {
-    // Jika mode fleksibel aktif (untuk admin input pasien baru), seluruh pertanyaan boleh dikosongi tanpa tanda bintang!
-    if (isFlexibleMode && !editingCaseId) {
+    // Mode Bebas Bintang hanya aktif jika diaktifkan manual oleh Admin/Koordinator
+    if (isEffectiveFlexibleMode && !editingCaseId) {
       setErrors({});
+      setMissingCoreFields([]);
       return true;
+    }
+
+    // Untuk Simpan Pasien Baru, hanya validasi 8 field inti agar field lain tidak menghalangi
+    if (!editingCaseId) {
+      const { errs, missing } = collectCoreRequiredErrors();
+      setErrors(errs);
+      setMissingCoreFields(missing);
+      return missing.length === 0;
     }
 
     const errs: FormErrors = {};
@@ -1395,14 +1598,19 @@ export default function App() {
   };
 
   const collectAllValidationErrors = (): FormErrors => {
-    // Jika mode fleksibel aktif (untuk admin input pasien baru), seluruh pertanyaan boleh dikosongi tanpa tanda bintang!
-    if (isFlexibleMode && !editingCaseId) {
+    // Mode Bebas Bintang hanya aktif jika diaktifkan manual oleh Admin/Koordinator
+    if (isEffectiveFlexibleMode && !editingCaseId) {
       return {};
+    }
+
+    // Simpan Pasien Baru hanya mewajibkan 8 field inti; field bintang lain cukup diberi penanda belum lengkap
+    if (!editingCaseId) {
+      return collectCoreRequiredErrors().errs;
     }
 
     const errs: FormErrors = {};
 
-    // Aturan validasi sama persis dengan validateStep(1..4), dikumpulkan sekaligus agar semua bagian bermasalah terdeteksi
+    // Mode edit: aturan validasi lengkap
     if (!formData.waktuKejadian?.trim()) errs.waktuKejadian = "Wajib diisi";
     if (!formData.sumberInfo?.trim()) errs.sumberInfo = "Wajib diisi";
     if (!formData.alamatKejadian?.trim()) errs.alamatKejadian = "Wajib diisi";
@@ -1546,6 +1754,22 @@ export default function App() {
     }, 200);
   };
 
+  const handleJumpToMissingField = (item: CoreRequiredFieldItem) => {
+    setActiveSection(item.sectionId);
+    setTimeout(() => {
+      const fieldContainer = document.querySelector(`[data-field="${String(item.key)}"]`) as HTMLElement | null;
+      if (fieldContainer) {
+        fieldContainer.scrollIntoView({ behavior: "smooth", block: "center" });
+        const focusable = fieldContainer.querySelector("input, select, textarea") as HTMLElement | null;
+        if (focusable && typeof focusable.focus === "function") {
+          focusable.focus({ preventScroll: true });
+        }
+      } else {
+        scrollToSectionHeader(item.sectionId, 0);
+      }
+    }, 150);
+  };
+
   const nextStep = () => {
     setSubmitError("");
     if (!validateStep(step)) {
@@ -1581,7 +1805,7 @@ export default function App() {
     const finalKabDom = formData.kabupatenKotaDomisiliCustom && formData.kabupatenKotaDomisili === "Lainnya"
       ? (formData.kabupatenKotaDomisiliCustom || "")
       : (formData.kabupatenKotaDomisili || "");
-    const finalProvDom = formData.provinsiDomisili || "Jawa Timur";
+    const finalProvDom = formData.provinsiDomisili || "";
 
     // Cari data pasien eksisting untuk mempertahankan riwayat pemantauan harian & jadwal VAR saat edit form
     const currentCaseId = editingCaseId || submittedData?.id || generatedId;
@@ -1589,33 +1813,70 @@ export default function App() {
     try {
       const allP = getAllPatients();
       existingPat = allP.find((p) => p.id_kasus === currentCaseId);
-      if (!existingPat && formData.namaKorban) {
+      if (!existingPat && formData.namaKorban && !editingCaseId) {
         const cleanName = formData.namaKorban.toLowerCase().trim();
         existingPat = allP.find((p) => (p.namaKorban || "").toLowerCase().trim() === cleanName);
       }
     } catch (e) {}
 
     // Ekstrak catatan riwayat perkembangan harian pasien agar TIDAK terhapus/menjadi '-' saat edit form
-    const resolvedCatatanPerkembangan = (existingPat?.catatanPerkembanganHarian && existingPat.catatanPerkembanganHarian !== "-")
-      ? existingPat.catatanPerkembanganHarian
-      : ((existingPat?.riwayatLog && existingPat.riwayatLog.length > 0)
-        ? existingPat.riwayatLog.map((log: any, idx: number) =>
-            `[${log.tanggal || `Hari ke-${log.hariKe || idx + 1}`}] ${log.petugasNama ? `(${log.petugasNama})` : ""} Kondisi: ${log.kondisiKorban || log.statusLuka || "-"}, Suhu: ${log.suhuTubuh ? (log.suhuTubuh.includes("°C") ? log.suhuTubuh : `${log.suhuTubuh} °C`) : "-"}, Hewan: ${log.kondisiHewan || "-"}, Tindakan: ${log.tindakanDilakukan || "-"}, Catatan: ${log.catatanKhusus || "-"}`
-          ).join("\n\n")
-        : "-");
+    const serializedExistingLogs =
+      existingPat?.riwayatLog && existingPat.riwayatLog.length > 0
+        ? serializeDailyLogs(existingPat.riwayatLog)
+        : "";
+    const resolvedCatatanPerkembangan =
+      existingPat?.catatanPerkembanganHarian && existingPat.catatanPerkembanganHarian !== "-"
+        ? existingPat.catatanPerkembanganHarian
+        : serializedExistingLogs;
 
-    const jVAR0 = existingPat?.jadwalVAR?.dosis0?.tanggal
-      ? `${existingPat.jadwalVAR.dosis0.status || "Diberikan"} (${existingPat.jadwalVAR.dosis0.tanggal})`
-      : ((existingPat as any)?.jadwalVAR_0 || "-");
-    const jVAR3 = existingPat?.jadwalVAR?.dosis3?.tanggal
-      ? `${existingPat.jadwalVAR.dosis3.status || "Diberikan"} (${existingPat.jadwalVAR.dosis3.tanggal})`
-      : ((existingPat as any)?.jadwalVAR_3 || "-");
-    const jVAR7 = existingPat?.jadwalVAR?.dosis7?.tanggal
-      ? `${existingPat.jadwalVAR.dosis7.status || "Diberikan"} (${existingPat.jadwalVAR.dosis7.tanggal})`
-      : ((existingPat as any)?.jadwalVAR_7 || "-");
-    const jVAR21 = existingPat?.jadwalVAR?.dosis21?.tanggal
-      ? `${existingPat.jadwalVAR.dosis21.status || "Diberikan"} (${existingPat.jadwalVAR.dosis21.tanggal})`
-      : ((existingPat as any)?.jadwalVAR_21 || "-");
+    const jVAR0 =
+      serializeVarDose(existingPat?.jadwalVAR?.dosis0) ||
+      ((existingPat as any)?.jadwalVAR_0 && (existingPat as any)?.jadwalVAR_0 !== "-" ? (existingPat as any).jadwalVAR_0 : "");
+    const jVAR3 =
+      serializeVarDose(existingPat?.jadwalVAR?.dosis3) ||
+      ((existingPat as any)?.jadwalVAR_3 && (existingPat as any)?.jadwalVAR_3 !== "-" ? (existingPat as any).jadwalVAR_3 : "");
+    const jVAR7 =
+      serializeVarDose(existingPat?.jadwalVAR?.dosis7) ||
+      ((existingPat as any)?.jadwalVAR_7 && (existingPat as any)?.jadwalVAR_7 !== "-" ? (existingPat as any).jadwalVAR_7 : "");
+    const jVAR21 =
+      serializeVarDose(existingPat?.jadwalVAR?.dosis21) ||
+      ((existingPat as any)?.jadwalVAR_21 && (existingPat as any)?.jadwalVAR_21 !== "-" ? (existingPat as any).jadwalVAR_21 : "");
+
+    // Pisahkan tanggal & jam kejadian secara konsisten
+    const splitWaktu = splitDateAndTime(formData.waktuKejadian || existingPat?.waktuKejadian || "");
+    const resolvedTanggalKejadian = formData.tanggalKejadian || splitWaktu.date || existingPat?.tanggalKejadian || "";
+    const resolvedJamKejadian = formData.jamKejadian || splitWaktu.time || existingPat?.jamKejadian || "";
+
+    // Jaga pemisahan tegas antara namaFaskes, sumberLaporan, dan sumberInfo
+    const resolvedNamaFaskes = formData.namaFaskes || existingPat?.namaFaskes || "";
+    const resolvedSumberLaporan = formData.sumberLaporan || existingPat?.sumberLaporan || "";
+    const resolvedSumberInfo = formData.sumberInfo || existingPat?.sumberInfo || "";
+
+    // Ambil NIK, suhu terkini, NIP PJ, dan tanda tangan
+    const resolvedNikKorban = formData.nikKorban || existingPat?.nikKorban || "";
+    const resolvedSuhuTerkini = formData.suhuTubuhTerkini || existingPat?.suhuTubuhTerkini || "";
+    const resolvedPetugasPJMonitoring = existingPat?.petugasPJ || formData.petugasPJMonitoring || formData.pelaksanaNama || "";
+    const resolvedNipPJMonitoring = existingPat?.nipPJMonitoring || existingPat?.nipPJ || formData.nipPJMonitoring || formData.pelaksanaNIP || "";
+    const resolvedTandaTanganUrl = formData.tandaTanganUrl || existingPat?.tandaTanganUrl || "";
+    const resolvedTandaTanganOtomatis =
+      typeof formData.tandaTanganOtomatis === "boolean"
+        ? formData.tandaTanganOtomatis
+        : existingPat?.tandaTanganOtomatis;
+    const resolvedJenisTandaTangan: "otomatis" | "gambar" | "pad" | undefined =
+      formData.jenisTandaTangan || existingPat?.jenisTandaTangan || undefined;
+    const resolvedTanggalPemantauan = formData.tanggalPemantauan || existingPat?.tanggalPemantauan || "";
+    const resolvedTanggalObservasi = formData.tanggalObservasi || existingPat?.tanggalObservasi || "";
+    const resolvedHariObservasi =
+      existingPat?.statusPemantauan === STATUS_SELESAI_OBSERVASI
+        ? (typeof existingPat?.hariObservasiKe === "number" ? existingPat.hariObservasiKe : OBSERVATION_DAYS)
+        : (typeof existingPat?.hariObservasiKe === "number"
+            ? existingPat.hariObservasiKe
+            : ((existingPat as any)?.hariObservasi ?? ""));
+    const resolvedHariPemantauan =
+      formData.hariPemantauan ?? existingPat?.hariPemantauan ?? resolvedHariObservasi;
+
+    const resolvedStatusPemantauan = existingPat?.statusPemantauan || (editingCaseId ? "" : "Dalam Pemantauan (Aktif)");
+    const resolvedStatusHewanObs = existingPat?.statusHewanObservasi || "";
 
     return {
       id_kasus: currentCaseId,
@@ -1623,60 +1884,62 @@ export default function App() {
       ...formData,
       action: editingCaseId ? "update" : "create",
       is_update: !!editingCaseId,
+      tanggalKejadian: resolvedTanggalKejadian,
+      "Tanggal Kejadian": resolvedTanggalKejadian,
+      jamKejadian: resolvedJamKejadian,
+      "Jam Kejadian": resolvedJamKejadian,
       kelurahan: kel,
       kecamatan: kec,
       kabupatenKota: kab,
-      provinsi: formData.provinsi || "Jawa Timur",
+      provinsi: formData.provinsi || "",
       spesies_final: formData.spesiesHPR === "Lainnya" ? (formData.spesiesLain || "") : (formData.spesiesHPR || ""),
       kelurahan_final: kel,
       kecamatan_final: kec,
       kabupatenKota_final: kab,
       namaKorban: formData.namaKorban || "",
       noHpKorban: formData.noHpKorban || "",
+      nikKorban: resolvedNikKorban,
+      "NIK Korban": resolvedNikKorban,
+      suhuTubuhTerkini: resolvedSuhuTerkini,
+      "Suhu Tubuh Terkini": resolvedSuhuTerkini,
       kondisiLuka: formData.kondisiLuka || "",
       // Field Domisili Korban
       kelurahanDomisili: finalKelDom || existingPat?.kelurahanDomisili || "",
       "Kelurahan Domisili": finalKelDom || existingPat?.kelurahanDomisili || "",
-      "Kelurahan domisili korban": finalKelDom || existingPat?.kelurahanDomisili || "",
       kecamatanDomisili: finalKecDom || existingPat?.kecamatanDomisili || "",
       "Kecamatan Domisili": finalKecDom || existingPat?.kecamatanDomisili || "",
-      "Kecamatan domisili korban": finalKecDom || existingPat?.kecamatanDomisili || "",
       kabupatenKotaDomisili: finalKabDom || existingPat?.kabupatenKotaDomisili || "",
       "Kabupaten/Kota Domisili": finalKabDom || existingPat?.kabupatenKotaDomisili || "",
-      "Kab Kota Domisili": finalKabDom || existingPat?.kabupatenKotaDomisili || "",
-      "Kab kota korban": finalKabDom || existingPat?.kabupatenKotaDomisili || "",
-      provinsiDomisili: finalProvDom || existingPat?.provinsiDomisili || "Jawa Timur",
-      "Provinsi Domisili": finalProvDom || existingPat?.provinsiDomisili || "Jawa Timur",
-      "Provinsi domisili korban": finalProvDom || existingPat?.provinsiDomisili || "Jawa Timur",
-      // Sinkronisasi Faskes & Sumber Laporan
+      provinsiDomisili: finalProvDom || existingPat?.provinsiDomisili || "",
+      "Provinsi Domisili": finalProvDom || existingPat?.provinsiDomisili || "",
+      // Sinkronisasi Faskes & Sumber Laporan (tetap terpisah)
       tanggalBerkunjungFaskes: formData.tanggalBerkunjungFaskes || existingPat?.tanggalBerkunjungFaskes || "",
       "Tanggal Berkunjung ke Faskes": formData.tanggalBerkunjungFaskes || existingPat?.tanggalBerkunjungFaskes || "",
-      "Tanggal Berkunjung Faskes": formData.tanggalBerkunjungFaskes || existingPat?.tanggalBerkunjungFaskes || "",
-      "Tgl berkunjung difaskes": formData.tanggalBerkunjungFaskes || existingPat?.tanggalBerkunjungFaskes || "",
-      "Tgl berkunjung di faskes": formData.tanggalBerkunjungFaskes || existingPat?.tanggalBerkunjungFaskes || "",
-      "Tgl berkunjung faskes": formData.tanggalBerkunjungFaskes || existingPat?.tanggalBerkunjungFaskes || "",
-      "Tgl berkunjung ke faskes": formData.tanggalBerkunjungFaskes || existingPat?.tanggalBerkunjungFaskes || "",
-      "Tgl Kunjung Faskes": formData.tanggalBerkunjungFaskes || existingPat?.tanggalBerkunjungFaskes || "",
-      "Tanggal berkunjung difaskes": formData.tanggalBerkunjungFaskes || existingPat?.tanggalBerkunjungFaskes || "",
-      namaFaskes: formData.namaFaskes || formData.sumberLaporan || existingPat?.namaFaskes || "",
-      "Nama Faskes": formData.namaFaskes || formData.sumberLaporan || existingPat?.namaFaskes || "",
-      sumberLaporan: formData.sumberLaporan || formData.namaFaskes || existingPat?.sumberLaporan || "",
-      "Sumber Laporan": formData.sumberLaporan || formData.namaFaskes || existingPat?.sumberLaporan || "",
-      sumberInfo: formData.sumberInfo || existingPat?.sumberInfo || "",
-      "Sumber Informasi": formData.sumberInfo || existingPat?.sumberInfo || "",
+      namaFaskes: resolvedNamaFaskes,
+      "Nama Faskes": resolvedNamaFaskes,
+      sumberLaporan: resolvedSumberLaporan,
+      "Sumber Laporan": resolvedSumberLaporan,
+      sumberInfo: resolvedSumberInfo,
+      "Sumber Informasi": resolvedSumberInfo,
+      // Tanda tangan & petugas PJ
+      tandaTanganUrl: resolvedTandaTanganUrl,
+      "Tanda Tangan URL": resolvedTandaTanganUrl,
+      tandaTanganOtomatis: resolvedTandaTanganOtomatis,
+      jenisTandaTangan: resolvedJenisTandaTangan,
+      "Jenis Tanda Tangan": resolvedJenisTandaTangan,
       // Proteksi Data Pemantauan Harian & VAR
-      statusPemantauan: existingPat?.statusPemantauan || "Dalam Pemantauan (Aktif)",
-      "Status Pemantauan": existingPat?.statusPemantauan || "Dalam Pemantauan (Aktif)",
-      hariObservasi:
-        existingPat?.statusPemantauan === STATUS_SELESAI_OBSERVASI
-          ? OBSERVATION_DAYS
-          : (existingPat?.hariObservasiKe || (existingPat as any)?.hariObservasi || 0),
-      "Hari Observasi":
-        existingPat?.statusPemantauan === STATUS_SELESAI_OBSERVASI
-          ? OBSERVATION_DAYS
-          : (existingPat?.hariObservasiKe || (existingPat as any)?.hariObservasi || 0),
-      statusHewanObservasi: existingPat?.statusHewanObservasi || "Sehat / Normal (Observasi)",
-      "Status Hewan Observasi": existingPat?.statusHewanObservasi || "Sehat / Normal (Observasi)",
+      statusPemantauan: resolvedStatusPemantauan,
+      "Status Pemantauan": resolvedStatusPemantauan,
+      hariObservasi: resolvedHariObservasi,
+      "Hari Observasi": resolvedHariObservasi,
+      hariPemantauan: resolvedHariPemantauan,
+      "Hari Pemantauan": resolvedHariPemantauan,
+      tanggalPemantauan: resolvedTanggalPemantauan,
+      "Tanggal Pemantauan": resolvedTanggalPemantauan,
+      tanggalObservasi: resolvedTanggalObservasi,
+      "Tanggal Observasi": resolvedTanggalObservasi,
+      statusHewanObservasi: resolvedStatusHewanObs,
+      "Status Hewan Observasi": resolvedStatusHewanObs,
       jadwalVAR_0: jVAR0,
       "Jadwal VAR Dosis 0": jVAR0,
       jadwalVAR_3: jVAR3,
@@ -1689,8 +1952,10 @@ export default function App() {
       "Catatan Perkembangan Harian": resolvedCatatanPerkembangan,
       catatanLogHarian: resolvedCatatanPerkembangan,
       riwayatLog: existingPat?.riwayatLog || [],
-      petugasPJMonitoring: existingPat?.petugasPJ || formData.pelaksanaNama || "",
-      "Petugas PJ Monitoring": existingPat?.petugasPJ || formData.pelaksanaNama || ""
+      petugasPJMonitoring: resolvedPetugasPJMonitoring,
+      "Petugas PJ Monitoring": resolvedPetugasPJMonitoring,
+      nipPJMonitoring: resolvedNipPJMonitoring,
+      "NIP PJ Monitoring": resolvedNipPJMonitoring
     };
   }, [formData, submittedData, editingCaseId, getFinalKelurahan, getFinalKecamatan, getFinalKabKota]);
 
@@ -1700,20 +1965,34 @@ export default function App() {
     const allErrs = collectAllValidationErrors();
     if (Object.keys(allErrs).length > 0) {
       setErrors(allErrs);
+      if (!editingCaseId) {
+        const { missing } = collectCoreRequiredErrors();
+        setMissingCoreFields(missing);
+        setSubmitError(
+          `Tidak dapat menyimpan pasien baru. Lengkapi ${missing.length} field inti berikut (klik nama field untuk langsung membuka bagiannya):`
+        );
+      } else {
+        setMissingCoreFields([]);
+        const firstErrSection = getFirstErrorSection(allErrs);
+        const sectionMeta = ACCORDION_SECTIONS.find((sec) => sec.id === firstErrSection);
+        if (firstErrSection !== null) {
+          setActiveSection(firstErrSection);
+        }
+        setSubmitError(
+          sectionMeta
+            ? `Mohon lengkapi isian bertanda bintang (*) pada Bagian ${sectionMeta.id}: ${sectionMeta.title} sebelum menyimpan.`
+            : "Mohon lengkapi seluruh isian wajib bertanda bintang (*) sebelum menyimpan."
+        );
+      }
       const firstErrSection = getFirstErrorSection(allErrs);
-      const sectionMeta = ACCORDION_SECTIONS.find((sec) => sec.id === firstErrSection);
       if (firstErrSection !== null) {
         setActiveSection(firstErrSection);
       }
-      setSubmitError(
-        sectionMeta
-          ? `Mohon lengkapi isian bertanda bintang (*) pada Bagian ${sectionMeta.id}: ${sectionMeta.title} sebelum menyimpan.`
-          : "Mohon lengkapi seluruh isian wajib bertanda bintang (*) sebelum menyimpan."
-      );
       scrollToFirstError();
       return;
     }
     setErrors({});
+    setMissingCoreFields([]);
 
     const targetUrl = webAppUrl ? webAppUrl.trim() : "";
     if (!targetUrl) {
@@ -1871,11 +2150,11 @@ export default function App() {
 
         if (isUpdateMode) {
           setResetSuccessMessage(
-            `Pembaruan Laporan ${payload.id_kasus} (${formData.namaKorban}) berhasil disimpan dan disinkronkan ke Google Spreadsheet!`
+            `Pembaruan Laporan ${payload.id_kasus} (${formData.namaKorban}): Terkirim ke Google Sheets, silakan Tarik Data untuk verifikasi.`
           );
         } else {
           setResetSuccessMessage(
-            `Laporan ${payload.id_kasus} (${formData.namaKorban}) berhasil disimpan ke Google Spreadsheet! Formulir siap untuk pasien berikutnya.`
+            `Laporan ${payload.id_kasus} (${formData.namaKorban}): Terkirim ke Google Sheets, silakan Tarik Data untuk verifikasi. Formulir siap untuk pasien berikutnya.`
           );
         }
 
@@ -2024,18 +2303,48 @@ export default function App() {
         isOnline={isOnline}
         pendingOfflineCount={pendingOfflineCount}
         onOpenOfflineSync={() => setShowOfflineModal(true)}
+        isFlexibleMode={isEffectiveFlexibleMode}
+        onToggleFlexibleMode={() => toggleFlexibleMode()}
       />
 
       {/* Global Sync Error Banner if Sheet is unshared */}
       <GvizSyncErrorBanner
         onRetry={() =>
-          pullAllCloudData(webAppUrl).then(() => {
+          pullAllCloudData(webAppUrl).then((res) => {
             handleRefreshPatients();
+            if (res.sessionSyncWarning && currentUserRef.current) {
+              setAccountSyncWarning(res.sessionSyncWarning);
+            } else {
+              setAccountSyncWarning("");
+            }
             const refreshed = getActiveUserProfile();
             if (refreshed) setCurrentUser(refreshed);
           })
         }
       />
+
+      {/* Peringatan kecil jika data akun belum tersinkron (sesi tetap berjalan) */}
+      {currentUser && accountSyncWarning && (
+        <div className="mx-auto max-w-[1200px] w-full px-4 md:px-6 pt-3 print:hidden">
+          <div
+            role="status"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 flex items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <TriangleAlert size={14} className="text-amber-600 shrink-0" />
+              <span className="font-medium">{accountSyncWarning}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAccountSyncWarning("")}
+              className="text-amber-600 hover:text-amber-900 shrink-0 cursor-pointer"
+              aria-label="Tutup peringatan"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Navigation Tabs: Beranda vs Daftar Pasien Dipantau vs Form Input vs Setting Login */}
       <NavigationTabs
@@ -2238,7 +2547,9 @@ export default function App() {
               initialTab={adminSettingsSubTab}
               onAccountsUpdated={() => {
                 const refreshed = getActiveUserProfile();
-                setCurrentUser(refreshed);
+                if (refreshed) {
+                  setCurrentUser(refreshed);
+                }
               }}
               onSwitchToMonitoring={() => handleSwitchTab("monitoring")}
             />
@@ -2264,54 +2575,6 @@ export default function App() {
             <div className={`${
               isAdminMode ? "lg:col-span-8" : "w-full"
             } flex flex-col space-y-3 md:space-y-4`}>
-              {/* Banner Mode Form Input Pasien Baru (Revisi Bebas Bintang) untuk Akses Admin / Publik */}
-              {!editingCaseId && (
-                <div className="rounded-[12px] md:rounded-2xl border border-emerald-300/80 bg-linear-to-r from-emerald-900 via-teal-900 to-slate-900 p-4 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0">
-                      <Sparkles size={20} className="text-emerald-300" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-sm text-white">
-                          Salinan Formulir PE GHPR (Input Pasien Baru)
-                        </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
-                          {currentUser ? "Akses " + (currentUser.nama || currentUser.username) : "Akses Form Publik"}
-                        </span>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          isFlexibleMode
-                            ? "bg-emerald-500/30 text-emerald-200 border border-emerald-400/40"
-                            : "bg-slate-700 text-slate-300"
-                        }`}>
-                          {isFlexibleMode ? "Boleh Dikosongi di Seluruh Pertanyaan" : "Mode Standar (Wajib Lengkap)"}
-                        </span>
-                      </div>
-                      <p className="text-xs text-emerald-100/90 mt-1 leading-relaxed">
-                        {isFlexibleMode
-                          ? "Tanda bintang (*) telah dinonaktifkan di seluruh isian. Anda dapat langsung melompat antar-bagian atau menyimpan pasien baru tanpa hambatan validasi."
-                          : "Formulir saat ini menerapkan tanda bintang merah (*) sebagai isian wajib."}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto sm:self-center">
-                    <button
-                      type="button"
-                      onClick={() => toggleFlexibleMode()}
-                      className={`min-h-[48px] md:min-h-0 w-full sm:w-auto justify-center px-3.5 py-2 md:py-1.5 rounded-[10px] md:rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs ${
-                        isFlexibleMode
-                          ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                          : "bg-white/20 hover:bg-white/30 text-white"
-                      }`}
-                    >
-                      <ShieldCheck size={14} />
-                      {isFlexibleMode ? "Bebas Bintang: Aktif" : "Aktifkan Bebas Bintang"}
-                    </button>
-                  </div>
-                </div>
-              )}
-
               {/* Pemberitahuan Pemulihan Draft (muncul hanya jika ada draft tidak kosong & belum kedaluwarsa) */}
               {showDraftRestoreBanner && draftSavedAt && (
                 <DraftRestoreBanner
@@ -2329,9 +2592,9 @@ export default function App() {
                 <p className="text-[13px] md:text-xs font-medium text-slate-600 mt-0.5 leading-snug">
                   {editingCaseId
                     ? "Mode Edit Kasus — Lengkapi seluruh isian bertanda bintang (*) pada 7 bagian sebelum menyimpan pembaruan."
-                    : isFlexibleMode
-                    ? "Klik judul bagian mana saja untuk melompat bebas. Data otomatis tersimpan sebagai draft di HP ini."
-                    : "Lengkapi isian bertanda bintang (*) pada 7 bagian. Anda dapat berpindah bagian kapan saja."}
+                    : isEffectiveFlexibleMode
+                    ? "Mode Bebas Bintang sedang diaktifkan manual oleh Admin/Koordinator."
+                    : "Wajib isi 8 field inti sebelum menyimpan pasien baru. Field lain tetap bisa dilengkapi menyusul."}
                 </p>
               </div>
 
@@ -2342,6 +2605,34 @@ export default function App() {
                 hasDraft={hasSavedDraft}
                 onRequestDeleteDraft={() => setShowDeleteDraftModal(true)}
               />
+
+              {/* Ringkasan field inti kurang di bagian atas agar tetap terlihat di HP setelah scroll ke field pertama */}
+              {missingCoreFields.length > 0 && !editingCaseId && (
+                <div
+                  role="alert"
+                  className="rounded-[12px] border border-rose-300 bg-rose-50 px-3.5 py-3 text-[13px] md:text-xs text-rose-800 space-y-2 shadow-2xs"
+                >
+                  <div className="flex items-start gap-2 font-semibold">
+                    <TriangleAlert size={16} className="shrink-0 mt-0.5 text-rose-600" />
+                    <span>
+                      Belum bisa menyimpan pasien baru. Lengkapi {missingCoreFields.length} field inti berikut (ketuk untuk langsung menuju kolom):
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 pl-6">
+                    {missingCoreFields.map((item) => (
+                      <button
+                        key={`top-${String(item.key)}`}
+                        type="button"
+                        onClick={() => handleJumpToMissingField(item)}
+                        className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-white hover:bg-rose-100 text-rose-800 px-2 py-1 text-[11px] font-bold transition cursor-pointer"
+                      >
+                        <span>{item.label}</span>
+                        <span className="text-[10px] font-medium text-rose-500">(Bag. {item.sectionId})</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* 7 Bagian Accordion */}
               <FormSteps
@@ -2362,7 +2653,7 @@ export default function App() {
                 isAdminMode={isAdminMode}
                 isEditing={Boolean(editingCaseId)}
                 editingCaseId={editingCaseId}
-                showAsterisk={editingCaseId ? true : !isFlexibleMode}
+                showAsterisk={editingCaseId ? true : !isEffectiveFlexibleMode}
                 activeSection={activeSection}
                 onToggleSection={handleToggleSection}
                 onGoToSection={handleGoToSection}
@@ -2499,9 +2790,29 @@ export default function App() {
                 )}
 
                 {submitError && (
-                  <div className="mt-4 rounded-[10px] md:rounded-lg border border-red-300 md:border-rose-200 bg-red-50 md:bg-rose-50 p-3.5 text-[14px] md:text-xs text-red-700 md:text-rose-700 flex items-center gap-2 font-semibold md:font-medium">
-                    <TriangleAlert size={16} className="shrink-0 text-red-600 md:text-rose-600" />
-                    <span>{submitError}</span>
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-[10px] md:rounded-lg border border-red-300 md:border-rose-200 bg-red-50 md:bg-rose-50 p-3.5 text-[13px] md:text-xs text-red-700 md:text-rose-700 font-semibold md:font-medium space-y-2"
+                  >
+                    <div className="flex items-start gap-2">
+                      <TriangleAlert size={16} className="shrink-0 mt-0.5 text-red-600 md:text-rose-600" />
+                      <span>{submitError}</span>
+                    </div>
+                    {missingCoreFields.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pl-6">
+                        {missingCoreFields.map((item) => (
+                          <button
+                            key={String(item.key)}
+                            type="button"
+                            onClick={() => handleJumpToMissingField(item)}
+                            className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-white hover:bg-rose-100 text-rose-800 px-2 py-1 text-[11px] font-bold transition cursor-pointer"
+                          >
+                            <span>{item.label}</span>
+                            <span className="text-[10px] font-medium text-rose-500">(Bag. {item.sectionId})</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

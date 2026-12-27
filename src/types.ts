@@ -79,6 +79,13 @@ export interface FormGHPRData {
   jadwalVAR?: Record<string, any>;
   catatanPerkembanganHarian?: string;
   riwayatLog?: any[];
+  nikKorban?: string;
+  suhuTubuhTerkini?: string;
+  petugasPJMonitoring?: string;
+  nipPJMonitoring?: string;
+  tanggalPemantauan?: string;
+  tanggalObservasi?: string;
+  hariPemantauan?: number | string;
 }
 
 export type FormErrors = Partial<Record<keyof FormGHPRData, string>>;
@@ -239,6 +246,20 @@ export interface PatientMonitoringItem {
   catatanPerkembanganHarian?: string;
   petugasPJ: string;
   nipPJ: string;
+  nipPJMonitoring?: string;
+  suhuTubuhTerkini?: string;
+  tanggalPemantauan?: string;
+  tanggalObservasi?: string;
+  hariPemantauan?: number | string;
+  asalHewan?: string;
+  pakan?: string;
+  biosekuriti?: string;
+  sumberAir?: string;
+  tindakanMasyarakat?: string;
+  fotoDokumentasi?: string;
+  tandaTanganUrl?: string;
+  tandaTanganOtomatis?: boolean;
+  jenisTandaTangan?: "otomatis" | "gambar" | "pad";
   lastUpdated?: string;
   fullData?: FormGHPRData;
 }

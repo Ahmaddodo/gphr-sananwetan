@@ -151,11 +151,45 @@ export function loadDraft(initialState: FormGHPRData): GHPRDraftPayload | null {
 }
 
 export function saveDraft(payload: GHPRDraftPayload): boolean {
+  const sanitizedFormData: FormGHPRData = { ...payload.formData };
+  if (
+    typeof sanitizedFormData.tandaTanganUrl === "string" &&
+    (sanitizedFormData.tandaTanganUrl.startsWith("data:") ||
+      sanitizedFormData.tandaTanganUrl.length > 2000)
+  ) {
+    // Stamp resmi dipulihkan otomatis lewat getOfficialSignatureUrl() saat load
+    sanitizedFormData.tandaTanganUrl = "";
+  }
+
+  const sanitizedPayload: GHPRDraftPayload = {
+    ...payload,
+    formData: sanitizedFormData,
+  };
+
   try {
-    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(sanitizedPayload));
     return true;
   } catch {
-    // Jangan lempar error atau log isi draft (misal QuotaExceededError di HP)
+    // Jika quota penuh (misal karena foto base64 besar di HP), coba simpan ulang tanpa foto besar agar isian teks tetap aman
+    const hasHeavyPhoto =
+      typeof sanitizedFormData.fotoDokumentasi === "string" &&
+      (sanitizedFormData.fotoDokumentasi.startsWith("data:") ||
+        sanitizedFormData.fotoDokumentasi.length > 50000);
+    if (hasHeavyPhoto) {
+      try {
+        const lightPayload: GHPRDraftPayload = {
+          ...sanitizedPayload,
+          formData: {
+            ...sanitizedFormData,
+            fotoDokumentasi: "",
+          },
+        };
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(lightPayload));
+        return true;
+      } catch {
+        return false;
+      }
+    }
     return false;
   }
 }

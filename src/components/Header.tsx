@@ -30,6 +30,7 @@ import { PUSKESMAS_LOGO_URL } from "./SignatureData";
 import { UserAccessProfile } from "../types";
 import { NotificationBell } from "./NotificationBell";
 import { AppNotification } from "../lib/notificationService";
+import { isAdminOrKoordinator } from "../lib/correctionWindow";
 
 interface HeaderProps {
   webAppUrl: string;
@@ -57,6 +58,8 @@ interface HeaderProps {
   isOnline?: boolean;
   pendingOfflineCount?: number;
   onOpenOfflineSync?: () => void;
+  isFlexibleMode?: boolean;
+  onToggleFlexibleMode?: () => void;
 }
 
 export const Header: React.FC<HeaderProps & {
@@ -86,7 +89,9 @@ export const Header: React.FC<HeaderProps & {
   onRefreshNotifications = () => {},
   isOnline = true,
   pendingOfflineCount = 0,
-  onOpenOfflineSync
+  onOpenOfflineSync,
+  isFlexibleMode = false,
+  onToggleFlexibleMode
 }) => {
   const [sheetConfig, setSheetConfig] = useState<ConnectedSheetConfig | null>(() => getSavedSheetConfig());
   const [activeDrawerTab, setActiveDrawerTab] = useState<"accounts" | "sheets" | "github">("accounts");
@@ -312,6 +317,24 @@ export const Header: React.FC<HeaderProps & {
                   <span>GitHub Sync</span>
                 </button>
 
+                {isAdminOrKoordinator(currentUser) && onToggleFlexibleMode && (
+                  <button
+                    id="btn-toggle-flexible-mode-admin"
+                    type="button"
+                    onClick={onToggleFlexibleMode}
+                    aria-pressed={isFlexibleMode}
+                    className={`w-full md:w-auto min-h-[40px] md:min-h-0 px-3 py-2 md:py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                      isFlexibleMode
+                        ? "bg-amber-500 hover:bg-amber-600 text-slate-950 border-amber-300"
+                        : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600"
+                    }`}
+                    title="Mode Bebas Bintang hanya dapat diaktifkan manual oleh Admin/Koordinator"
+                  >
+                    <ShieldCheck size={13} className="shrink-0" />
+                    <span>{isFlexibleMode ? "Bebas Bintang: Aktif" : "Bebas Bintang: Nonaktif"}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={toggleAdminMode}
@@ -352,7 +375,7 @@ export const Header: React.FC<HeaderProps & {
         {/* Baris 1 (Mobile & Desktop): Logo + Judul di kiri, Ikon Aksi di kanan */}
         <div className="flex items-center justify-between gap-2 md:gap-3 w-full min-w-0">
           <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1">
-            <div className="h-10 w-10 max-h-[40px] max-w-[40px] md:h-11 md:w-11 md:max-h-none md:max-w-none rounded-full overflow-hidden border-2 border-slate-200 bg-white flex items-center justify-center shadow-xs shrink-0 p-0.5 transition-transform hover:scale-105">
+            <div className="h-9 w-9 max-h-[36px] max-w-[36px] sm:h-10 sm:w-10 sm:max-h-[40px] sm:max-w-[40px] md:h-11 md:w-11 md:max-h-none md:max-w-none rounded-full overflow-hidden border-2 border-slate-200 bg-white flex items-center justify-center shadow-xs shrink-0 p-0.5 transition-transform hover:scale-105">
               <img
                 src={PUSKESMAS_LOGO_URL}
                 alt="Logo UPT Puskesmas Sananwetan Kota Blitar"
@@ -362,10 +385,10 @@ export const Header: React.FC<HeaderProps & {
             </div>
             <div className="leading-tight min-w-0 flex flex-col justify-center">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-[11px] leading-tight line-clamp-2 md:line-clamp-none md:text-base lg:text-lg font-black text-slate-900 tracking-tight uppercase md:truncate">
-                  <span className="text-blue-700 font-black block md:inline md:mr-1">PE GHPR</span>
+                <h1 className="text-[13px] sm:text-sm md:text-base lg:text-lg font-black text-slate-900 tracking-tight uppercase truncate whitespace-nowrap">
+                  <span className="text-blue-700 font-black mr-1">PE GHPR</span>
                   <span className="hidden md:inline">UPT PUSKESMAS </span>
-                  <span className="block md:inline">SANANWETAN</span>
+                  <span>SANANWETAN</span>
                 </h1>
                 {lastSavedTime && (
                   <span
@@ -387,7 +410,9 @@ export const Header: React.FC<HeaderProps & {
                 id="btn-header-network-status"
                 type="button"
                 onClick={onOpenOfflineSync}
-                className={`ghpr-header-icon-btn md:w-auto md:h-auto md:min-w-0 md:min-h-0 md:px-2.5 md:py-1.5 inline-flex items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition shadow-2xs cursor-pointer shrink-0 relative ${
+                className={`${
+                  isOnline && pendingOfflineCount === 0 ? "hidden md:inline-flex" : "inline-flex"
+                } ghpr-header-icon-btn md:w-auto md:h-auto md:min-w-0 md:min-h-0 md:px-2.5 md:py-1.5 items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition shadow-2xs cursor-pointer shrink-0 relative ${
                 !isOnline
                   ? "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100"
                   : pendingOfflineCount > 0

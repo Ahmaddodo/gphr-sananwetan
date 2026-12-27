@@ -20,7 +20,8 @@ import {
   authenticatePetugas,
   saveAuthSession,
   syncOfficerProfilesFromGoogleSheets,
-  syncPatientsFromGoogleSheets
+  syncPatientsFromGoogleSheets,
+  formatLastLogoutReason
 } from "../lib/patientMonitoring";
 import { ADMIN_WA } from "../lib/config";
 import { PUSKESMAS_LOGO_URL } from "./SignatureData";
@@ -77,6 +78,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     const until = readLockUntil();
     return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
   });
+  const [lastLogoutText, setLastLogoutText] = useState<string>(() => formatLastLogoutReason());
 
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
@@ -165,6 +167,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     const until = readLockUntil();
     setLockUntil(until);
     setRemainingSeconds(until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0);
+    setLastLogoutText(formatLastLogoutReason());
   }, [isOpen, currentActiveUser]);
 
   // Hitung mundur penguncian 1 menit setelah 5 kali gagal berturut-turut
@@ -691,6 +694,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             isCompactMobile ? "hidden lg:block" : "block"
           }`}
         >
+          {lastLogoutText && (
+            <div
+              id="login-last-logout-reason"
+              className="mb-1 text-[10px] text-slate-500 font-medium"
+            >
+              {lastLogoutText}
+            </div>
+          )}
           Surveilans Rabies • UPT Puskesmas Sananwetan
         </div>
       </div>

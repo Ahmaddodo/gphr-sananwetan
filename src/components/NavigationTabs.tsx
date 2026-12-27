@@ -80,7 +80,10 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
                 }`}
               >
                 <FileText size={16} className="shrink-0" />
-                <span className="ghpr-nav-tab-label">
+                <span className="ghpr-nav-tab-label md:hidden">
+                  {editingCaseId ? "Edit Form" : "Formulir PE"}
+                </span>
+                <span className="hidden md:inline">
                   {editingCaseId ? "Edit Form Kasus" : "Formulir PE GHPR"}
                 </span>
                 {editingCaseId && (
