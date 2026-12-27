@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import {
   FilePlus,
   Sparkles,
@@ -125,6 +125,7 @@ export const AdminFlexiblePatientForm: React.FC<AdminFlexiblePatientFormProps> =
     tanggalPelaksanaan: new Date().toISOString().slice(0, 10),
   }));
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const isSubmittingRef = useRef<boolean>(false);
   const [submitSuccess, setSubmitSuccess] = useState<{
     id: string;
     namaKorban: string;
@@ -173,6 +174,32 @@ export const AdminFlexiblePatientForm: React.FC<AdminFlexiblePatientFormProps> =
   };
 
   const handleSubmit = async () => {
+    if (isSubmittingRef.current) return;
+
+    const finalKel = getFinalKelurahan();
+    const finalKec = getFinalKecamatan();
+    const finalKab = getFinalKabKota();
+    const namaPasien = (formData.namaKorban || "").trim();
+    const umurPasien = String(formData.umurKorban || "").trim();
+    const spesiesFinal =
+      formData.spesiesHPR === "Lainnya"
+        ? (formData.spesiesLain || "").trim()
+        : (formData.spesiesHPR || "").trim();
+
+    const missingFields: string[] = [];
+    if (!namaPasien) missingFields.push("Nama Pasien");
+    if (!umurPasien) missingFields.push("Umur");
+    if (!finalKel) missingFields.push("Kelurahan");
+    if (!spesiesFinal) missingFields.push("Spesies HPR");
+
+    if (missingFields.length > 0) {
+      setSubmitError(
+        `Tidak dapat menyimpan karena field berikut wajib diisi: ${missingFields.join(", ")}.`
+      );
+      return;
+    }
+
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError("");
 
@@ -181,11 +208,7 @@ export const AdminFlexiblePatientForm: React.FC<AdminFlexiblePatientFormProps> =
     const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
     const generatedId = `GHPR-${dateStr}-${randomSuffix}`;
 
-    const finalKel = getFinalKelurahan();
-    const finalKec = getFinalKecamatan();
-    const finalKab = getFinalKabKota();
-
-    const kel = finalKel || formData.kelurahan || "";
+    const kel = finalKel;
     const kec = finalKec || formData.kecamatan || "";
     const kab = finalKab || formData.kabupatenKota || "";
 
@@ -202,7 +225,6 @@ export const AdminFlexiblePatientForm: React.FC<AdminFlexiblePatientFormProps> =
       : (formData.kabupatenKotaDomisili || kab);
 
     const finalProvDomisili = formData.provinsiDomisili || "Jawa Timur";
-    const namaPasien = (formData.namaKorban || "").trim();
 
     const payload = {
       id_kasus: generatedId,
@@ -320,6 +342,7 @@ export const AdminFlexiblePatientForm: React.FC<AdminFlexiblePatientFormProps> =
         }, 500);
       }
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -422,7 +445,7 @@ export const AdminFlexiblePatientForm: React.FC<AdminFlexiblePatientFormProps> =
       <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-3.5 text-xs text-blue-900 flex items-center gap-2.5">
         <Info size={18} className="text-blue-600 shrink-0" />
         <div>
-          <strong>Catatan Fleksibilitas:</strong> Anda dapat berpindah langkah (1, 2, 3, 4) kapan saja secara bebas atau langsung menekan tombol <strong>Simpan & Buat Pasien Baru</strong> di bawah. Field yang belum diisi akan diberi nilai default otomatis.
+          <strong>Catatan Validasi:</strong> Anda dapat berpindah langkah (1–4) secara bebas. Sebelum menyimpan, <strong>Nama Pasien, Umur, Kelurahan, dan Spesies HPR</strong> wajib diisi agar tidak terbentuk data kosong.
         </div>
       </div>
 

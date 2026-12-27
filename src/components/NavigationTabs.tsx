@@ -111,59 +111,20 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
               <Users size={16} className="shrink-0" />
               <span className="ghpr-nav-tab-label md:hidden">Daftar Pasien</span>
               <span className="hidden md:inline">Daftar Pasien Dipantau</span>
-              <span
-                className={`absolute top-1.5 right-1.5 md:static text-[9px] md:text-[10px] font-black px-1.5 md:px-2 py-0.2 md:py-0.5 rounded-full transition leading-tight pointer-events-none ${
-                  activeTab === "monitoring"
-                    ? "bg-white text-blue-700 shadow-2xs"
-                    : "bg-blue-600 text-white"
-                }`}
-                title="Jumlah kasus aktif dalam pemantauan di wilayah Anda"
-              >
-                {activePatientCount}
-              </span>
-
-              {/* Alert Badge if there are due VAR or new patients */}
-              {dueCount > 0 && (
+              {userProfile && dueCount > 0 && (
                 <span
-                  className="hidden md:flex bg-amber-400 text-amber-950 font-black text-[9px] px-1.5 py-0.2 rounded-full items-center gap-0.5 shadow-2xs animate-bounce"
-                  title={`${dueCount} pasien memiliki jadwal jatuh tempo / terlambat`}
+                  className={`absolute top-1.5 right-1.5 md:static text-[9px] md:text-[10px] font-black px-1.5 md:px-2 py-0.2 md:py-0.5 rounded-full transition leading-tight pointer-events-none inline-flex items-center gap-0.5 ${
+                    activeTab === "monitoring"
+                      ? "bg-amber-400 text-amber-950 shadow-2xs"
+                      : "bg-amber-500 text-white"
+                  }`}
+                  title={`${dueCount} pasien terlambat / jatuh tempo hari ini`}
                 >
-                  <Clock size={10} />
-                  <span>{dueCount} Jatuh Tempo</span>
-                </span>
-              )}
-
-              {dueCount === 0 && newPatientCount > 0 && (
-                <span
-                  className="hidden md:flex bg-emerald-400 text-emerald-950 font-black text-[9px] px-1.5 py-0.2 rounded-full items-center gap-0.5 shadow-2xs"
-                  title={`${newPatientCount} pasien baru ditambahkan`}
-                >
-                  <Sparkles size={10} />
-                  <span>{newPatientCount} Baru</span>
+                  <Clock size={9} className="hidden md:inline shrink-0" />
+                  <span>{dueCount}</span>
                 </span>
               )}
             </button>
-
-            {/* TAB SETTING LOGIN & AKUN - Hanya tampil di desktop (> 768px) karena di HP sudah ada 1 tombol di bar hitam Mode Admin */}
-            {isAdminMode && (
-              <button
-                id="nav-tab-settings"
-                type="button"
-                onClick={() => setActiveTab("settings")}
-                className={`hidden md:flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  activeTab === "settings"
-                    ? "bg-indigo-700 text-white shadow-sm ring-2 ring-indigo-500/20"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-                title="Buka panel pengaturan username, kata sandi login, dan integrasi sistem (Hanya Admin)"
-              >
-                <KeyRound size={16} className={`shrink-0 ${activeTab === "settings" ? "text-amber-300" : "text-slate-600"}`} />
-                <span>Setting Login & Akun</span>
-                <span className="bg-amber-400 text-slate-900 text-[9px] font-extrabold px-1.5 py-0.2 rounded ml-0.5">
-                  Admin
-                </span>
-              </button>
-            )}
           </div>
 
           {/* Quick Info / Quick Action Button / Log Out (Desktop inline kanan, Mobile rapi di bawah grid tanpa overflow) */}

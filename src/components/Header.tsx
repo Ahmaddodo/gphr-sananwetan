@@ -20,7 +20,9 @@ import {
   WifiOff,
   RefreshCw,
   Download,
-  Smartphone
+  Smartphone,
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
 import { ConnectedSheetConfig, getSavedSheetConfig, saveSheetConfig } from "../lib/googleSheets";
 import { GoogleSheetsManager } from "./GoogleSheetsManager";
@@ -88,6 +90,7 @@ export const Header: React.FC<HeaderProps & {
 }) => {
   const [sheetConfig, setSheetConfig] = useState<ConnectedSheetConfig | null>(() => getSavedSheetConfig());
   const [activeDrawerTab, setActiveDrawerTab] = useState<"accounts" | "sheets" | "github">("accounts");
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
   const isConnected = (webAppUrl && webAppUrl.trim() !== "") || !!sheetConfig;
   const [swActive, setSwActive] = useState<boolean>(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
@@ -239,55 +242,93 @@ export const Header: React.FC<HeaderProps & {
         </div>
       )}
 
-      {/* Admin Mode Ribbon if active */}
+      {/* Admin Mode Ribbon (dilipat ringkas 1 baris secara default) */}
       {isAdminMode && !editingCaseId && (
-        <div className="bg-slate-900 text-slate-200 w-full max-w-full box-border px-4 py-3 md:px-6 md:py-1.5 text-xs font-semibold border-b border-slate-800">
-          {/* Desktop (> 768px): tetap 1 baris seperti semula */}
-          <div className="hidden md:flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
+        <div className="bg-slate-900 text-slate-200 w-full max-w-full box-border px-4 md:px-6 text-xs font-semibold border-b border-slate-800">
+          {/* Baris 1 ringkas (Desktop & Mobile) */}
+          <div className="mx-auto w-full max-w-[1200px] flex items-center justify-between gap-2 py-2">
+            <button
+              id="btn-toggle-admin-panel"
+              type="button"
+              onClick={() => setIsAdminPanelOpen((prev) => !prev)}
+              className="flex items-center gap-2 min-w-0 text-left cursor-pointer group"
+              aria-expanded={isAdminPanelOpen}
+            >
               <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
-              <span className="text-amber-300 font-bold uppercase tracking-wider text-[11px]">
-                Mode Admin / Pengembang Aktif
+              <span className="text-amber-300 font-bold uppercase tracking-wider text-[11px] sm:text-xs truncate">
+                MODE ADMIN
               </span>
+              <span className="hidden sm:inline text-[11px] text-slate-400 font-medium">
+                • Pengaturan Sistem
+              </span>
+            </button>
 
-              <div className="flex items-center gap-1.5 ml-1 flex-wrap">
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsAdminPanelOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold border border-slate-700 transition cursor-pointer whitespace-nowrap"
+                aria-expanded={isAdminPanelOpen}
+                title={isAdminPanelOpen ? "Lipat panel admin" : "Buka panel pengaturan admin"}
+              >
+                <Settings2 size={12} className="text-amber-300 shrink-0" />
+                <span>Pengaturan</span>
+                {isAdminPanelOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </button>
+            </div>
+          </div>
+
+          {/* Panel lengkap admin (hanya tampil saat dibuka) */}
+          {isAdminPanelOpen && (
+            <div className="mx-auto w-full max-w-[1200px] pb-3 pt-2 border-t border-slate-800 space-y-2.5 animate-in fade-in duration-150">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:flex md:flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleOpenAccountSettings}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-600/80 hover:bg-blue-600 text-white text-[11px] font-bold border border-blue-400/40 transition cursor-pointer shadow-2xs"
+                  className="w-full md:w-auto min-h-[40px] md:min-h-0 px-3 py-2 md:py-1.5 rounded-xl bg-blue-600/90 hover:bg-blue-600 text-white text-xs font-bold border border-blue-400/50 transition cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                   title="Buka pengaturan login dan ganti password petugas"
                 >
-                  <KeyRound size={11} className="text-amber-300" />
-                  <span>⚙️ Setting Login & Akun</span>
+                  <KeyRound size={13} className="text-amber-300 shrink-0" />
+                  <span>Setting Login & Akun</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleOpenSheetsSettings}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600/80 hover:bg-emerald-600 text-white text-[11px] font-bold border border-emerald-400/40 transition cursor-pointer shadow-2xs"
+                  className="w-full md:w-auto min-h-[40px] md:min-h-0 px-3 py-2 md:py-1.5 rounded-xl bg-emerald-600/85 hover:bg-emerald-600 text-white text-xs font-bold border border-emerald-400/40 transition cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                   title="Buka pengaturan Google Sheets"
                 >
-                  <FileSpreadsheet size={11} className="text-emerald-200" />
-                  <span>📊 Google Sheets</span>
+                  <FileSpreadsheet size={13} className="text-emerald-200 shrink-0" />
+                  <span>Google Sheets</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleOpenGitHubSettings}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold border border-slate-500/40 transition cursor-pointer shadow-2xs"
+                  className="w-full md:w-auto min-h-[40px] md:min-h-0 px-3 py-2 md:py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold border border-slate-500/40 transition cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                   title="Buka status dan link sinkronisasi repositori GitHub"
                 >
-                  <Github size={11} className="text-white" />
-                  <span>🐙 GitHub Sync</span>
+                  <Github size={13} className="text-white shrink-0" />
+                  <span>GitHub Sync</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={toggleAdminMode}
+                  className="w-full md:w-auto min-h-[40px] md:min-h-0 px-3 py-2 md:py-1.5 rounded-xl text-xs font-bold text-amber-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition cursor-pointer inline-flex items-center justify-center whitespace-nowrap md:ml-auto"
+                >
+                  Tutup Mode Admin
+                </button>
+              </div>
+
+              {/* Indikator status PWA hanya tampil di dalam panel admin yang dibuka */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                     swActive
                       ? "bg-emerald-950/70 text-emerald-300 border-emerald-500/40"
                       : "bg-amber-950/70 text-amber-300 border-amber-500/40"
                   }`}
-                  title="Status Service Worker PWA (khusus Admin)"
                 >
                   <span
                     className={`h-1.5 w-1.5 rounded-full shrink-0 ${
@@ -297,100 +338,13 @@ export const Header: React.FC<HeaderProps & {
                   {swActive ? "PWA: SW aktif" : "PWA: SW belum aktif"}
                 </span>
 
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-600/60"
-                  title="Mode tampilan aplikasi saat ini (khusus Admin)"
-                >
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-600/60">
                   <Smartphone size={10} className="shrink-0" />
                   {isStandaloneMode ? "PWA: mode aplikasi" : "PWA: mode browser"}
                 </span>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={toggleAdminMode}
-              className="text-[11px] font-bold text-amber-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-2.5 py-0.5 rounded border border-slate-700 transition cursor-pointer"
-            >
-              Tutup Mode Admin
-            </button>
-          </div>
-
-          {/* Mobile (<= 768px): 2 baris utama tanpa terpotong / tanpa scroll menyamping */}
-          <div className="md:hidden flex flex-col gap-2.5 w-full min-w-0">
-            {/* Baris 1: Titik kuning + judul rata kiri, 1 baris muat penuh */}
-            <div className="flex items-center gap-2 w-full min-w-0">
-              <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
-              <span className="text-amber-300 font-bold uppercase text-[12px] leading-tight tracking-[0.02em] whitespace-normal">
-                MODE ADMIN / PENGEMBANG AKTIF
-              </span>
-            </div>
-
-            {/* Baris 2: Tombol Setting Login & Akun lebar penuh, tinggi 44px */}
-            <button
-              type="button"
-              onClick={handleOpenAccountSettings}
-              className="w-full min-w-0 min-h-[44px] h-[44px] px-3 rounded-xl bg-blue-600/90 hover:bg-blue-600 active:scale-[0.99] text-white text-[13px] font-bold border border-blue-400/50 transition cursor-pointer shadow-xs inline-flex items-center justify-center gap-2 whitespace-normal text-center"
-              title="Buka pengaturan login dan ganti password petugas"
-            >
-              <KeyRound size={16} className="text-amber-300 shrink-0" />
-              <span className="whitespace-normal leading-tight">Setting Login & Akun</span>
-            </button>
-
-            {/* Aksi sekunder admin tersusun rapi 3 kolom tanpa keluar layar */}
-            <div className="grid grid-cols-3 gap-2 w-full min-w-0">
-              <button
-                type="button"
-                onClick={handleOpenSheetsSettings}
-                className="w-full min-w-0 min-h-[40px] px-2 py-1.5 rounded-lg bg-emerald-600/85 hover:bg-emerald-600 text-white text-[11px] font-bold border border-emerald-400/40 transition cursor-pointer inline-flex flex-col items-center justify-center gap-0.5 text-center whitespace-normal leading-tight"
-                title="Buka pengaturan Google Sheets"
-              >
-                <FileSpreadsheet size={13} className="text-emerald-200 shrink-0" />
-                <span>Google Sheets</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenGitHubSettings}
-                className="w-full min-w-0 min-h-[40px] px-2 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold border border-slate-500/40 transition cursor-pointer inline-flex flex-col items-center justify-center gap-0.5 text-center whitespace-normal leading-tight"
-                title="Buka status dan link sinkronisasi repositori GitHub"
-              >
-                <Github size={13} className="text-white shrink-0" />
-                <span>GitHub Sync</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleAdminMode}
-                className="w-full min-w-0 min-h-[40px] px-2 py-1.5 rounded-lg text-[11px] font-bold text-amber-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition cursor-pointer inline-flex items-center justify-center text-center whitespace-normal leading-tight"
-              >
-                <span>Tutup Mode Admin</span>
-              </button>
-            </div>
-
-            {/* Indikator kecil status PWA khusus Admin di HP */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                  swActive
-                    ? "bg-emerald-950/70 text-emerald-300 border-emerald-500/40"
-                    : "bg-amber-950/70 text-amber-300 border-amber-500/40"
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                    swActive ? "bg-emerald-400" : "bg-amber-400"
-                  }`}
-                />
-                {swActive ? "PWA: SW aktif" : "PWA: SW belum aktif"}
-              </span>
-
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-600/60">
-                <Smartphone size={10} className="shrink-0" />
-                {isStandaloneMode ? "PWA: mode aplikasi" : "PWA: mode browser"}
-              </span>
-            </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -519,11 +473,19 @@ export const Header: React.FC<HeaderProps & {
                   {currentUser.nama.charAt(0)}
                 </div>
                 <div className="hidden lg:block leading-tight">
-                  <div className="text-[11px] font-bold text-slate-900 truncate max-w-[130px]">
-                    {currentUser.nama.split(",")[0]}
+                  <div className="text-[11px] font-bold text-slate-900 truncate max-w-[200px]">
+                    {currentUser.username.toLowerCase() === "admin"
+                      ? currentUser.nama.split(",")[0]
+                      : `${currentUser.nama.split(/[,\s]+/)[0]} • ${
+                          currentUser.isKoordinator || currentUser.kelurahan === "Semua"
+                            ? "Koordinator"
+                            : `PJ Kel. ${currentUser.kelurahan}`
+                        }`}
                   </div>
-                  <div className="text-[9px] text-blue-700 font-semibold truncate max-w-[130px]">
-                    {currentUser.isKoordinator ? "Koordinator" : `Kel. ${currentUser.kelurahan}`}
+                  <div className="text-[10px] text-blue-700 font-semibold truncate max-w-[200px]">
+                    {currentUser.username.toLowerCase() === "admin" || currentUser.isKoordinator || currentUser.kelurahan === "Semua"
+                      ? "Admin • Semua Wilayah"
+                      : `PJ Wilayah Kel. ${currentUser.kelurahan}`}
                   </div>
                 </div>
               </button>
@@ -547,12 +509,11 @@ export const Header: React.FC<HeaderProps & {
                 id="btn-header-login"
                 type="button"
                 onClick={onOpenLogin}
-                className="min-h-[40px] md:min-h-0 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white px-3 md:px-3.5 py-1.5 text-xs font-bold transition shadow-xs cursor-pointer ring-2 ring-blue-500/20 whitespace-nowrap shrink-0"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white px-3.5 py-1.5 text-xs font-bold transition shadow-xs cursor-pointer ring-2 ring-blue-500/20 whitespace-nowrap shrink-0"
                 title="Masuk ke Akun Petugas Puskesmas / Admin"
               >
                 <LogIn size={15} />
-                <span className="hidden md:inline">Masuk Petugas</span>
-                <span className="md:hidden">Masuk</span>
+                <span>Masuk Petugas</span>
               </button>
             )
           )}
@@ -573,43 +534,9 @@ export const Header: React.FC<HeaderProps & {
             </div>
           )}
 
-          {/* Controls Khusus Admin Mode / Koordinator */}
+          {/* Controls Khusus Admin Mode / Koordinator (Setting Login, Sheets, GitHub ada di panel MODE ADMIN agar tidak duplikat) */}
           {isAdminMode && (
             <>
-              {/* TOMBOL UTAMA: SETTING LOGIN & AKUN */}
-              <button
-                id="btn-admin-login-settings"
-                type="button"
-                onClick={handleOpenAccountSettings}
-                className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 active:scale-[0.98] px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
-                title="Buka panel untuk melihat & mengedit username, password, dan akun petugas"
-              >
-                <KeyRound size={14} className="text-indigo-700" />
-                <span className="hidden sm:inline">Setting Login</span>
-              </button>
-
-              <button
-                id="btn-toggle-google-sheets-config"
-                type="button"
-                onClick={handleOpenSheetsSettings}
-                className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 active:scale-[0.98] px-2.5 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
-                title="Pengaturan Google Sheets & Web App Endpoint"
-              >
-                <FileSpreadsheet size={14} className="text-emerald-700" />
-                <span className="hidden sm:inline">Sheets</span>
-              </button>
-
-              <button
-                id="btn-toggle-github-sync"
-                type="button"
-                onClick={handleOpenGitHubSettings}
-                className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-white active:scale-[0.98] px-2.5 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
-                title="Sinkronisasi & Link Repositori GitHub"
-              >
-                <Github size={14} className="text-white" />
-                <span className="hidden sm:inline">GitHub</span>
-              </button>
-
               <button
                 id="btn-admin-search-cases"
                 type="button"

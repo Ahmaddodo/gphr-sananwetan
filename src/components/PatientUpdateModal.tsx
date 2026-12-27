@@ -22,7 +22,8 @@ import {
   History,
   Loader2,
   RefreshCw,
-  Building2
+  Building2,
+  Lock
 } from "lucide-react";
 import {
   PatientMonitoringItem,
@@ -45,6 +46,15 @@ import { sendToAppsScript, DEFAULT_WEB_APP_URL } from "../lib/googleSheets";
 import { addToOfflineQueue, isAppOnline } from "../lib/offlineSyncService";
 import { getWebAppUrl } from "../lib/config";
 import { DEFAULT_PELAKSANA_NAMA, DEFAULT_PELAKSANA_NIP } from "./SignatureData";
+import {
+  applyCorrectionMetadata,
+  evaluatePatientCorrectionAccess,
+  formatShortIndoDate,
+  formatWibDateTime,
+  getUserRoleLabel,
+  OBSERVATION_DAYS,
+  STATUS_SELESAI_OBSERVASI
+} from "../lib/correctionWindow";
 
 interface PatientUpdateModalProps {
   isOpen: boolean;
@@ -307,6 +317,19 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
     setSaveSuccessMsg("");
     setSaveErrorMsg("");
 
+    // Validasi ulang hak akses domisili & batas masa koreksi 7 hari sebelum menyimpan
+    const accessCheck = evaluatePatientCorrectionAccess(patient, currentUser);
+    if (!accessCheck.canEdit) {
+      const msg =
+        accessCheck.blockReason === "wrong_domicile"
+          ? `Akses ditolak: Anda hanya dapat memperbarui pasien domisili Kel. ${currentUser.kelurahan}. Data di Spreadsheet tidak berubah.`
+          : "Masa koreksi 7 hari setelah selesai observasi sudah berakhir. Hubungi Admin/Koordinator untuk membuka kunci data pasien ini. Data di Spreadsheet tidak berubah.";
+      setSaveErrorMsg(msg);
+      const contentEl = document.getElementById("patient-update-modal-scroll");
+      if (contentEl) contentEl.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     const errors: Record<string, string> = {};
     if (!statusPemantauan) errors.statusPemantauan = "Wajib dipilih";
     if (!statusHewan) errors.statusHewan = "Wajib dipilih";
@@ -375,7 +398,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
     updatedLogs = deduplicateAndSortLogs(updatedLogs);
 
     // Format Data Pemantauan Tambahan (Kolom 37 - 46)
-    const catatanLogText = updatedLogs.length > 0
+    const rawDailyText = updatedLogs.length > 0
       ? updatedLogs.map((log: any, idx: number) => {
           const tglStr = log.tanggal || `Hari ke-${log.hariKe || idx + 1}`;
           const suhuStr = log.suhuTubuh ? (log.suhuTubuh.includes("°C") ? log.suhuTubuh : `${log.suhuTubuh} °C`) : "-";
@@ -383,6 +406,37 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
           return `[${tglStr}] ${petStr} Kondisi: ${log.kondisiKorban || log.statusLuka || "-"}, Suhu: ${suhuStr}, Hewan: ${log.kondisiHewan || "-"}, Tindakan: ${log.tindakanDilakukan || "-"}, Catatan: ${log.catatanKhusus || "-"}`;
         }).join("\n\n")
       : "-";
+
+    // Pertahankan status Selesai Observasi & progress 14/14 kecuali status akhir hewan/pemantauan memang diubah
+    const wasCompleted = patient.statusPemantauan === STATUS_SELESAI_OBSERVASI;
+    const finalStatusPemantauan: StatusPemantauanPasien =
+      wasCompleted && statusPemantauan === STATUS_SELESAI_OBSERVASI
+        ? STATUS_SELESAI_OBSERVASI
+        : statusPemantauan;
+    const finalHariObservasi =
+      finalStatusPemantauan === STATUS_SELESAI_OBSERVASI
+        ? OBSERVATION_DAYS
+        : (accessCheck.isIncidentDateMissing ? 0 : accessCheck.progressDays);
+
+    // Pertahankan tag buka kunci Admin dan catat koreksi terakhir di kolom Catatan Perkembangan Harian
+    const existingCatatan =
+      patient.catatanPerkembanganHarian ||
+      patient.fullData?.catatanPerkembanganHarian ||
+      "";
+    const nowWibLabel = formatWibDateTime();
+    const catatanLogText = applyCorrectionMetadata(
+      rawDailyText !== "-" ? rawDailyText : existingCatatan,
+      {
+        unlock: accessCheck.unlockInfo,
+        lastCorrection: wasCompleted
+          ? {
+              by: currentUser.nama,
+              role: getUserRoleLabel(currentUser),
+              at: nowWibLabel
+            }
+          : accessCheck.lastCorrection
+      }
+    );
 
     const lastUpdateTimestamp = new Date().toLocaleString("id-ID");
 
@@ -394,9 +448,11 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
       tanggalBerkunjungFaskes: tanggalBerkunjungFaskes || patient.tanggalBerkunjungFaskes || "",
       namaFaskes: finalFaskes || "Puskesmas Sananwetan",
       sumberLaporan: finalSumberLaporan,
-      statusPemantauan,
+      statusPemantauan: finalStatusPemantauan,
       statusHewanObservasi: statusHewan,
-      hariObservasiKe: Number(hariObservasi),
+      hariObservasiKe: finalHariObservasi,
+      tglMulaiObservasi: accessCheck.incidentYmd || "",
+      tglSelesaiObservasi: accessCheck.completionYmd || "",
       kondisiLuka,
       kondisiUmumKorban: kondisiUmumKorban || "Sehat",
       kondisiKorban: kondisiUmumKorban || "Sehat",
@@ -426,8 +482,8 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
         tindakanKasus: tindakanKasus || "-",
         kondisiHewan: kondisiHewanText,
         rekomendasi,
-        statusPemantauan,
-        hariObservasiKe: Number(hariObservasi),
+        statusPemantauan: finalStatusPemantauan,
+        hariObservasiKe: finalHariObservasi,
         statusHewanObservasi: statusHewan,
         catatanPerkembanganHarian: catatanLogText,
       } as any
@@ -525,10 +581,10 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
       tanggalPelaksanaan: rawData.tanggalPelaksanaan || new Date().toISOString().slice(0, 10),
       pelaksanaNama: DEFAULT_PELAKSANA_NAMA,
       pelaksanaNIP: DEFAULT_PELAKSANA_NIP,
-      statusPemantauan,
-      hariObservasi: Number(hariObservasi),
-      hariObservasiKe: Number(hariObservasi),
-      hariPemantauan: Number(hariObservasi),
+      statusPemantauan: finalStatusPemantauan,
+      hariObservasi: finalHariObservasi,
+      hariObservasiKe: finalHariObservasi,
+      hariPemantauan: finalHariObservasi,
       tanggalPemantauan: latestLogDate || new Date().toISOString().slice(0, 10),
       tanggalObservasi: latestLogDate || new Date().toISOString().slice(0, 10),
       statusHewanObservasi: statusHewan,
@@ -585,9 +641,9 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
       "Pertolongan Pertama": pertolonganPertama || "-",
       "Tindakan Kasus": tindakanKasus || "-",
       "Rekomendasi": rekomendasi,
-      "Status Pemantauan": statusPemantauan,
-      "Hari Observasi": Number(hariObservasi),
-      "Hari Pemantauan": Number(hariObservasi),
+      "Status Pemantauan": finalStatusPemantauan,
+      "Hari Observasi": finalHariObservasi,
+      "Hari Pemantauan": finalHariObservasi,
       "Tanggal Pemantauan": latestLogDate || new Date().toISOString().slice(0, 10),
       "Tanggal Observasi": latestLogDate || new Date().toISOString().slice(0, 10),
       "Status Hewan Observasi": statusHewan,
@@ -773,10 +829,32 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
             </div>
             <div>
               <span className="text-slate-400 block font-semibold text-[11px]">MASA OBSERVASI 14 HARI</span>
-              <span className="font-bold text-blue-700">
-                Hari ke-{hariObservasi} dari 14 Hari
-              </span>
-              <p className="text-slate-500">Mulai: {patient.tglMulaiObservasi || "-"}</p>
+              {(() => {
+                const info = evaluatePatientCorrectionAccess(patient, currentUser);
+                if (info.isIncidentDateMissing) {
+                  return (
+                    <span className="font-bold text-amber-700 inline-flex items-center gap-1 mt-0.5">
+                      <AlertTriangle size={12} className="shrink-0" />
+                      Tanggal kejadian belum diisi
+                    </span>
+                  );
+                }
+                return (
+                  <>
+                    <span className="font-bold text-blue-700">
+                      Hari ke-{info.progressDays} dari 14 Hari
+                    </span>
+                    <p className="text-slate-500">
+                      Kejadian: {formatShortIndoDate(info.incidentYmd)} • Selesai: {formatShortIndoDate(info.completionYmd)}
+                    </p>
+                    {info.isCompleted && info.effectiveDeadlineYmd && (
+                      <p className={`text-[11px] font-semibold mt-0.5 ${info.isExpired ? "text-slate-500" : "text-amber-700"}`}>
+                        Koreksi s.d. {formatShortIndoDate(info.effectiveDeadlineYmd)} (23.59 WIB)
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </div>
 
@@ -1803,9 +1881,17 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
               onOpenFullFormEdit(patient);
               onClose();
             }}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3.5 py-2 rounded-xl transition cursor-pointer"
+            className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl border transition cursor-pointer ${
+              evaluatePatientCorrectionAccess(patient, currentUser).canEdit
+                ? "text-blue-800 bg-blue-50 hover:bg-blue-100 border-blue-200"
+                : "text-slate-500 bg-slate-100 hover:bg-slate-200 border-slate-200"
+            }`}
           >
-            <Edit3 size={13} />
+            {evaluatePatientCorrectionAccess(patient, currentUser).canEdit ? (
+              <Edit3 size={13} />
+            ) : (
+              <Lock size={13} />
+            )}
             <span>Edit Form Lengkap PE GHPR</span>
           </button>
 

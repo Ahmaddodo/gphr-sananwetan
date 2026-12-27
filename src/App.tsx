@@ -83,10 +83,20 @@ import {
   isSessionExpired,
   pullAllCloudData,
   syncOfficerProfilesFromGoogleSheets,
-  syncPatientsFromGoogleSheets
+  syncPatientsFromGoogleSheets,
+  isValidStatsRecord
 } from "./lib/patientMonitoring";
 import {
+  applyCorrectionMetadata,
+  evaluatePatientCorrectionAccess,
+  formatWibDateTime,
+  getUserRoleLabel,
+  OBSERVATION_DAYS,
+  STATUS_SELESAI_OBSERVASI
+} from "./lib/correctionWindow";
+import {
   computeAppNotifications,
+  checkPatientNotificationBadge,
   AppNotification
 } from "./lib/notificationService";
 import { OFFICIAL_SIGNATURE_STAMP_URL, DEFAULT_PELAKSANA_NAMA, DEFAULT_PELAKSANA_NIP, getOfficialSignatureUrl } from "./components/SignatureData";
@@ -485,6 +495,27 @@ export default function App() {
       window.removeEventListener("storage", handlePatientDataSync);
     };
   }, []);
+
+  // Otomatis logout & buka modal login jika server menolak token (tidak valid / kedaluwarsa)
+  useEffect(() => {
+    const handleSessionInvalid = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ reason?: string }>).detail;
+      logoutPetugas();
+      setCurrentUser(null);
+      setIsAdminMode(false);
+      setActiveTab("home");
+      setSessionExpiredNotice(
+        detail?.reason || "Sesi login Anda tidak valid atau telah kedaluwarsa. Silakan login kembali."
+      );
+      setLoginModalKey((k) => k + 1);
+      setShowLoginModal(true);
+    };
+    window.addEventListener("ghpr_session_invalid", handleSessionInvalid);
+    return () => {
+      window.removeEventListener("ghpr_session_invalid", handleSessionInvalid);
+    };
+  }, []);
+
   const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
   const [loginModalKey, setLoginModalKey] = useState<number>(0);
   const [patientsList, setPatientsList] = useState<PatientMonitoringItem[]>(() => getAllPatients());
@@ -557,10 +588,17 @@ export default function App() {
   }, [patientsList, currentUser]);
 
   const dueNotificationCount = useMemo(() => {
-    return monitoringNotifications.filter(
-      (n) => n.type === "due_var" || n.type === "due_observation" || n.type === "urgent_case"
-    ).length;
-  }, [monitoringNotifications]);
+    if (!currentUser) return 0;
+    return patientsList.filter((p) => {
+      if (!isValidStatsRecord(p)) return false;
+      if (!currentUser.isKoordinator && currentUser.kelurahan !== "Semua") {
+        if ((p.kelurahan || "").toLowerCase() !== (currentUser.kelurahan || "").toLowerCase()) {
+          return false;
+        }
+      }
+      return checkPatientNotificationBadge(p).isDue;
+    }).length;
+  }, [patientsList, currentUser]);
 
   const newPatientNotificationCount = useMemo(() => {
     return monitoringNotifications.filter((n) => n.type === "new_patient").length;
@@ -577,10 +615,13 @@ export default function App() {
 
   const handleLoginSuccess = (user: UserAccessProfile) => {
     setCurrentUser(user);
-    saveActiveUserProfile(user);
     setSessionExpiredNotice("");
 
     const isUserAdmin = (user.username || "").toLowerCase() === "admin";
+    const wilayahLabel =
+      isUserAdmin || user.isKoordinator || user.kelurahan === "Semua"
+        ? "Semua Wilayah"
+        : `Kel. ${user.kelurahan}`;
 
     // Sesuaikan data form awal dengan identitas dan hak akses petugas yang login
     setFormData((prev) => ({
@@ -602,7 +643,6 @@ export default function App() {
         localStorage.setItem(STORAGE_KEY_ACTIVE_TAB, "monitoring");
         localStorage.setItem("ghpr_app_view_mode", "admin");
       } catch (e) {}
-      setResetSuccessMessage(`Berhasil masuk sebagai Admin.`);
     } else {
       // Selain username admin, formulir PE GHPR & input pasien baru dihilangkan, langsung ke Daftar Pasien Dipantau
       setActiveTab("monitoring");
@@ -614,8 +654,9 @@ export default function App() {
         localStorage.setItem(STORAGE_KEY_ACTIVE_TAB, "monitoring");
         localStorage.setItem("ghpr_app_view_mode", "public");
       } catch (e) {}
-      setResetSuccessMessage(`Berhasil masuk sebagai ${user.nama} (${user.role}). Menampilkan Daftar Pasien Dipantau.`);
     }
+
+    setResetSuccessMessage(`Selamat datang, ${user.nama}. Anda masuk untuk wilayah ${wilayahLabel}.`);
 
     // Segarkan data dari Google Sheets / Cloud seketika setelah login berhasil
     pullAllCloudData(webAppUrl)
@@ -626,7 +667,7 @@ export default function App() {
         console.warn("Login cloud sync notice:", err);
       });
 
-    setTimeout(() => setResetSuccessMessage(""), 4000);
+    setTimeout(() => setResetSuccessMessage(""), 5000);
   };
 
   const handleLogout = () => {
@@ -720,6 +761,16 @@ export default function App() {
   };
 
   const handleOpenPatientFullFormEdit = (patient: PatientMonitoringItem) => {
+    const access = evaluatePatientCorrectionAccess(patient, currentUser);
+    if (!access.canEdit) {
+      setSubmitError(
+        access.blockReason === "wrong_domicile"
+          ? `Akses ditolak: Anda hanya dapat mengedit pasien domisili Kel. ${currentUser?.kelurahan || "-"}.`
+          : "Masa koreksi 7 hari setelah selesai observasi sudah berakhir. Hubungi Admin/Koordinator untuk membuka kunci data pasien ini."
+      );
+      return;
+    }
+
     const raw: Record<string, any> = patient.fullData || {};
 
     const cleanUmurKorban = (() => {
@@ -1616,8 +1667,14 @@ export default function App() {
       // Proteksi Data Pemantauan Harian & VAR
       statusPemantauan: existingPat?.statusPemantauan || "Dalam Pemantauan (Aktif)",
       "Status Pemantauan": existingPat?.statusPemantauan || "Dalam Pemantauan (Aktif)",
-      hariObservasi: existingPat?.hariObservasiKe || (existingPat as any)?.hariObservasi || 1,
-      "Hari Observasi": existingPat?.hariObservasiKe || (existingPat as any)?.hariObservasi || 1,
+      hariObservasi:
+        existingPat?.statusPemantauan === STATUS_SELESAI_OBSERVASI
+          ? OBSERVATION_DAYS
+          : (existingPat?.hariObservasiKe || (existingPat as any)?.hariObservasi || 0),
+      "Hari Observasi":
+        existingPat?.statusPemantauan === STATUS_SELESAI_OBSERVASI
+          ? OBSERVATION_DAYS
+          : (existingPat?.hariObservasiKe || (existingPat as any)?.hariObservasi || 0),
       statusHewanObservasi: existingPat?.statusHewanObservasi || "Sehat / Normal (Observasi)",
       "Status Hewan Observasi": existingPat?.statusHewanObservasi || "Sehat / Normal (Observasi)",
       jadwalVAR_0: jVAR0,
@@ -1665,13 +1722,60 @@ export default function App() {
       return;
     }
 
+    // Validasi ulang hak edit domisili & batas masa koreksi 7 hari saat simpan Form PE (mode edit)
+    const isUpdateMode = !!editingCaseId;
+    let correctionPayload = previewJsonPayload;
+    let formDataForSync = formData;
+    if (isUpdateMode && editingCaseId) {
+      const existingForCheck = getAllPatients().find(
+        (p) => (p.id_kasus || "").trim().toLowerCase() === editingCaseId.trim().toLowerCase()
+      );
+      if (existingForCheck) {
+        const accessCheck = evaluatePatientCorrectionAccess(existingForCheck, currentUser);
+        if (!accessCheck.canEdit) {
+          setSubmitError(
+            accessCheck.blockReason === "wrong_domicile"
+              ? `Akses ditolak: Anda hanya dapat mengedit pasien domisili Kel. ${currentUser?.kelurahan || "-"}. Data di Spreadsheet tidak berubah.`
+              : "Masa koreksi 7 hari setelah selesai observasi sudah berakhir. Hubungi Admin/Koordinator untuk membuka kunci data pasien ini. Data di Spreadsheet tidak berubah."
+          );
+          return;
+        }
+        if (accessCheck.isCompleted && currentUser) {
+          const updatedCatatan = applyCorrectionMetadata(
+            existingForCheck.catatanPerkembanganHarian || previewJsonPayload.catatanPerkembanganHarian,
+            {
+              unlock: accessCheck.unlockInfo,
+              lastCorrection: {
+                by: currentUser.nama,
+                role: getUserRoleLabel(currentUser),
+                at: formatWibDateTime()
+              }
+            }
+          );
+          correctionPayload = {
+            ...previewJsonPayload,
+            statusPemantauan: STATUS_SELESAI_OBSERVASI,
+            "Status Pemantauan": STATUS_SELESAI_OBSERVASI,
+            hariObservasi: OBSERVATION_DAYS,
+            "Hari Observasi": OBSERVATION_DAYS,
+            catatanPerkembanganHarian: updatedCatatan,
+            "Catatan Perkembangan Harian": updatedCatatan,
+            catatanLogHarian: updatedCatatan
+          };
+          formDataForSync = {
+            ...formData,
+            catatanPerkembanganHarian: updatedCatatan
+          };
+        }
+      }
+    }
+
     // Cegah kirim dobel jika proses kirim sedang berjalan
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     let backendSucceeded = false;
-    const payload = previewJsonPayload;
-    const isUpdateMode = !!editingCaseId;
+    const payload = correctionPayload;
 
     const saveLocalHistory = () => {
       try {
@@ -1714,7 +1818,7 @@ export default function App() {
         });
         saveLocalHistory();
 
-        syncPatientFromFormSubmission(formData, payload.id_kasus, isUpdateMode);
+        syncPatientFromFormSubmission(formDataForSync, payload.id_kasus, isUpdateMode);
         handleRefreshPatients();
 
         if (isUpdateMode) {
@@ -1759,7 +1863,7 @@ export default function App() {
 
         // Otomatis sinkronkan data kasus ke sistem pemantauan pasien
         try {
-          syncPatientFromFormSubmission(formData, payload.id_kasus, isUpdateMode);
+          syncPatientFromFormSubmission(formDataForSync, payload.id_kasus, isUpdateMode);
           handleRefreshPatients();
         } catch (e) {
           console.warn("Gagal sinkron pasien ke monitoring:", e);
@@ -1815,7 +1919,7 @@ export default function App() {
 
         // Otomatis sinkronkan data kasus ke sistem pemantauan pasien
         try {
-          syncPatientFromFormSubmission(formData, finalId, isUpdateMode);
+          syncPatientFromFormSubmission(formDataForSync, finalId, isUpdateMode);
           handleRefreshPatients();
         } catch (e) {
           console.warn("Gagal sinkron pasien ke monitoring:", e);
@@ -2496,10 +2600,10 @@ export default function App() {
       />
 
       {/* Professional Footer with View Mode Switcher and GitHub Integration */}
-      <footer className="mt-auto border-t border-slate-200 bg-white py-4 px-6 print:hidden">
-        <div className="mx-auto max-w-[1200px] flex flex-col md:flex-row items-center justify-between gap-3.5 text-xs text-slate-500">
-          <div className="flex items-center gap-3 flex-wrap justify-center md:justify-start">
-            <div id="app-footer-copyright" className="font-semibold text-slate-700">
+      <footer className="mt-auto border-t border-slate-200 bg-white pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:py-4 px-4 md:px-6 print:hidden w-full max-w-full overflow-hidden">
+        <div className="mx-auto max-w-[1200px] flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          <div className="flex items-center gap-2.5 flex-wrap justify-center md:justify-start min-w-0 max-w-full">
+            <div id="app-footer-copyright" className="font-semibold text-slate-700 text-center md:text-left break-words leading-relaxed">
               @2026_WidodoSuprianto A.Md.Kep FORM PE GHPR UPT PUSKESMAS SANANWETAN
             </div>
             {isAdminMode && (currentUser?.username?.toLowerCase() === "admin" || currentUser?.role === "admin") && (

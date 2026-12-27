@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   ShieldAlert,
   ShieldCheck,
@@ -34,9 +34,11 @@ import {
   Cell,
   AreaChart,
   Area,
-  CartesianGrid
+  CartesianGrid,
+  LabelList
 } from "recharts";
 import { PatientMonitoringItem, UserAccessProfile } from "../types";
+import { isValidStatsRecord } from "../lib/patientMonitoring";
 import { PUSKESMAS_LOGO_URL } from "./SignatureData";
 
 interface GHPRPublicHomeViewProps {
@@ -59,6 +61,108 @@ const WILAYAH_SANANWETAN = [
 
 const COLORS_PIE = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#64748B"];
 
+const MONTHS_ID_SHORT = [
+  "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+  "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+];
+
+function parseDateValue(raw?: string): Date | null {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+
+  // Format YYYY-MM-DD atau ISO
+  const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoMatch) {
+    const y = parseInt(isoMatch[1], 10);
+    const m = parseInt(isoMatch[2], 10) - 1;
+    const d = parseInt(isoMatch[3], 10);
+    const dt = new Date(y, m, d);
+    if (!isNaN(dt.getTime()) && dt.getFullYear() === y && dt.getMonth() === m) {
+      return dt;
+    }
+  }
+
+  // Format DD/MM/YYYY atau DD-MM-YYYY
+  const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (dmyMatch) {
+    const d = parseInt(dmyMatch[1], 10);
+    const m = parseInt(dmyMatch[2], 10) - 1;
+    const y = parseInt(dmyMatch[3], 10);
+    const dt = new Date(y, m, d);
+    if (!isNaN(dt.getTime()) && dt.getFullYear() === y && dt.getMonth() === m) {
+      return dt;
+    }
+  }
+
+  const parsed = new Date(s);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatMonthYearId(raw?: string): string {
+  const dt = parseDateValue(raw);
+  if (!dt) return "-";
+  return `${MONTHS_ID_SHORT[dt.getMonth()]} ${dt.getFullYear()}`;
+}
+
+function formatFullDateId(dt: Date | null): string {
+  if (!dt) return "-";
+  return `${dt.getDate()} ${MONTHS_ID_SHORT[dt.getMonth()]} ${dt.getFullYear()}`;
+}
+
+function parseAgeYears(raw?: string | number | null): number | null {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim().toLowerCase();
+  if (!s) return null;
+  // Jika tertulis hanya dalam bulan (tanpa tahun), kategorikan sebagai 0 tahun (Balita)
+  if ((s.includes("bln") || s.includes("bulan")) && !s.includes("th") && !s.includes("tahun")) {
+    return 0;
+  }
+  const match = s.match(/\d+/);
+  if (!match) return null;
+  const n = parseInt(match[0], 10);
+  return isNaN(n) || n < 0 ? null : n;
+}
+
+function getAgeGroupLabel(raw?: string | number | null): string {
+  const age = parseAgeYears(raw);
+  if (age === null) return "-";
+  if (age <= 4) return "Balita (0-4)";
+  if (age <= 11) return "Anak (5-11)";
+  if (age <= 18) return "Remaja (12-18)";
+  if (age <= 59) return "Dewasa (19-59)";
+  return "Lansia (≥60)";
+}
+
+const renderPiePercentLabel = (props: {
+  cx?: number;
+  cy?: number;
+  midAngle?: number;
+  innerRadius?: number;
+  outerRadius?: number;
+  percent?: number;
+}) => {
+  const { cx = 0, cy = 0, midAngle = 0, innerRadius = 0, outerRadius = 0, percent = 0 } = props;
+  if (percent < 0.08) return null;
+  const RADIAN = Math.PI / 180;
+  const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+  const x = cx + radius * Math.cos(-midAngle * RADIAN);
+  const y = cy + radius * Math.sin(-midAngle * RADIAN);
+  return (
+    <text
+      x={x}
+      y={y}
+      fill="#FFFFFF"
+      textAnchor="middle"
+      dominantBaseline="central"
+      fontSize={12}
+      fontWeight={800}
+    >
+      {`${Math.round(percent * 100)}%`}
+    </text>
+  );
+};
+
 export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
   patientsList,
   currentUser,
@@ -68,11 +172,45 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
 }) => {
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [selectedKelurahan, setSelectedKelurahan] = useState<string>("all");
+  const [heroExpanded, setHeroExpanded] = useState<boolean>(false);
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobile(mql.matches);
+    update();
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", update);
+      return () => mql.removeEventListener("change", update);
+    }
+    mql.addListener(update);
+    return () => mql.removeListener(update);
+  }, []);
+
+  // Saring record kosong / diawali TEST agar tidak masuk ke statistik & infografis publik
+  const validPublicPatients = useMemo(() => {
+    return patientsList.filter((p) => isValidStatsRecord(p));
+  }, [patientsList]);
+
+  // Tanggal data terbaru untuk label "Data terakhir diperbarui"
+  const lastUpdatedLabel = useMemo(() => {
+    let latest: Date | null = null;
+    validPublicPatients.forEach((p) => {
+      const dt = parseDateValue(p.tanggalKejadian || p.waktuKejadian || "");
+      if (dt && (!latest || dt.getTime() > latest.getTime())) {
+        latest = dt;
+      }
+    });
+    return formatFullDateId(latest);
+  }, [validPublicPatients]);
 
   // Ekstrak daftar tahun yang tersedia dari data pasien
   const availableYears = useMemo(() => {
     const yearsSet = new Set<string>();
-    patientsList.forEach((p) => {
+    validPublicPatients.forEach((p) => {
       const dateStr = p.tanggalKejadian || p.waktuKejadian || "";
       if (dateStr) {
         const year = dateStr.slice(0, 4);
@@ -82,11 +220,11 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
       }
     });
     return Array.from(yearsSet).sort().reverse();
-  }, [patientsList]);
+  }, [validPublicPatients]);
 
   // Data terfilter berdasarkan tahun dan kelurahan
   const filteredPatients = useMemo(() => {
-    return patientsList.filter((p) => {
+    return validPublicPatients.filter((p) => {
       const dateStr = p.tanggalKejadian || p.waktuKejadian || "";
       const year = dateStr.slice(0, 4);
       if (selectedYear !== "all" && year !== selectedYear) return false;
@@ -101,7 +239,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
       }
       return true;
     });
-  }, [patientsList, selectedYear, selectedKelurahan]);
+  }, [validPublicPatients, selectedYear, selectedKelurahan]);
 
   // Statistik Utama
   const metrics = useMemo(() => {
@@ -203,12 +341,17 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
       }
     });
 
-    return Object.entries(counts).map(([name, data]) => ({
-      kelurahan: name,
-      Total: data.total,
-      Aktif: data.aktif,
-      Selesai: data.selesai
-    }));
+    return Object.entries(counts)
+      .map(([name, data]) => ({
+        kelurahan: name,
+        Total: data.total,
+        Aktif: data.aktif,
+        Selesai: data.selesai
+      }))
+      .sort((a, b) => {
+        if (b.Total !== a.Total) return b.Total - a.Total;
+        return a.kelurahan.localeCompare(b.kelurahan);
+      });
   }, [filteredPatients]);
 
   // 2. Data Grafik Spesies HPR (Pie Chart)
@@ -265,27 +408,30 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
     }));
   }, [filteredPatients]);
 
-  // 4. Data Distribusi Kategori Usia
+  // 4. Data Distribusi Kategori Usia (urutan tetap, semua kategori tetap tampil)
   const ageGroupData = useMemo(() => {
-    const groups = {
-      "Anak (<12 th)": 0,
-      "Remaja (12-18 th)": 0,
-      "Dewasa (19-59 th)": 0,
-      "Lansia (≥60 th)": 0
+    const groups: Record<string, number> = {
+      "0-4 th": 0,
+      "5-11 th": 0,
+      "12-18 th": 0,
+      "19-59 th": 0,
+      "≥60 th": 0
     };
 
     filteredPatients.forEach((p) => {
-      const ageNum = parseInt(p.umurKorban, 10);
-      if (isNaN(ageNum)) return;
+      const ageNum = parseAgeYears(p.umurKorban);
+      if (ageNum === null) return;
 
-      if (ageNum < 12) {
-        groups["Anak (<12 th)"] += 1;
+      if (ageNum <= 4) {
+        groups["0-4 th"] += 1;
+      } else if (ageNum <= 11) {
+        groups["5-11 th"] += 1;
       } else if (ageNum <= 18) {
-        groups["Remaja (12-18 th)"] += 1;
+        groups["12-18 th"] += 1;
       } else if (ageNum <= 59) {
-        groups["Dewasa (19-59 th)"] += 1;
+        groups["19-59 th"] += 1;
       } else {
-        groups["Lansia (≥60 th)"] += 1;
+        groups["≥60 th"] += 1;
       }
     });
 
@@ -322,10 +468,13 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
       .filter((item) => item.value > 0);
   }, [filteredPatients]);
 
-  // Ringkasan Kasus Terkini (Dianonimkan untuk Publik)
+  // Ringkasan Kasus Terkini (Dianonimkan & Kelompok Usia/Bulan untuk Privasi Publik)
   const recentPublicCases = useMemo(() => {
     return [...filteredPatients]
       .sort((a, b) => {
+        const dtA = parseDateValue(a.tanggalKejadian || a.waktuKejadian || "");
+        const dtB = parseDateValue(b.tanggalKejadian || b.waktuKejadian || "");
+        if (dtA && dtB) return dtB.getTime() - dtA.getTime();
         const dateA = a.tanggalKejadian || a.waktuKejadian || "";
         const dateB = b.tanggalKejadian || b.waktuKejadian || "";
         return dateB.localeCompare(dateA);
@@ -333,19 +482,24 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
       .slice(0, 5)
       .map((p) => {
         // Samarkan nama menjadi inisial (misal: "Budi Santoso" -> "B. S.")
-        const parts = (p.namaKorban || "Pasien").trim().split(" ");
+        const parts = (p.namaKorban || "Pasien").trim().split(/\s+/);
         const initialName = parts.map((part) => part.charAt(0).toUpperCase() + ".").join(" ");
         return {
           id: p.id_kasus,
           initialName,
-          umur: p.umurKorban ? `${p.umurKorban} th` : "-",
+          kelompokUsia: getAgeGroupLabel(p.umurKorban),
           kelurahan: p.kelurahan || "Sananwetan",
           hewan: p.spesiesHPR || "Hewan",
-          tanggal: p.tanggalKejadian || p.waktuKejadian || "-",
+          bulanTahun: formatMonthYearId(p.tanggalKejadian || p.waktuKejadian),
           status: p.statusPemantauan
         };
       });
   }, [filteredPatients]);
+
+  const totalSpesiesCount = useMemo(
+    () => spesiesPieData.reduce((sum, item) => sum + item.value, 0),
+    [spesiesPieData]
+  );
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-12">
@@ -375,7 +529,11 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                 <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white leading-tight">
                   Infografis & Situasi Kasus GHPR
                 </h1>
-                <p className="text-sm sm:text-base text-blue-200/90 font-medium mt-1">
+                <p className="text-[11px] sm:text-xs text-blue-200/80 font-medium mt-1 flex items-center gap-1.5 flex-wrap">
+                  <Clock size={12} className="text-emerald-300 shrink-0" />
+                  <span>Data terakhir diperbarui: {lastUpdatedLabel}</span>
+                </p>
+                <p className="text-sm sm:text-base text-blue-200/90 font-medium mt-1.5">
                   Penyelidikan Epidemiologi & Pemantauan Kasus Gigitan Hewan Penular Rabies
                 </p>
                 <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-blue-300">
@@ -392,11 +550,24 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
               </div>
             </div>
 
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed pt-1 max-w-2xl">
-              Portal publikasi terpadu untuk memantau sebaran kasus gigitan, kepatuhan vaksinasi VAR (Dosis 0, 7, dan 21),
-              serta alur tata laksana tanggap darurat rabies di 7 kelurahan wilayah kerja UPTD Puskesmas Sananwetan (FKTP)
-              berjejaring rujukan dengan Rabies Center RSUD Mardi Waluyo Kota Blitar.
-            </p>
+            <div className="pt-1 max-w-2xl">
+              <p
+                className={`text-xs sm:text-sm text-slate-300 leading-relaxed ${
+                  heroExpanded ? "" : "line-clamp-3 md:line-clamp-none"
+                }`}
+              >
+                Portal publikasi terpadu untuk memantau sebaran kasus gigitan, kepatuhan vaksinasi VAR (Dosis 0, 7, dan 21),
+                serta alur tata laksana tanggap darurat rabies di 7 kelurahan wilayah kerja UPTD Puskesmas Sananwetan (FKTP)
+                berjejaring rujukan dengan Rabies Center RSUD Mardi Waluyo Kota Blitar.
+              </p>
+              <button
+                type="button"
+                onClick={() => setHeroExpanded((prev) => !prev)}
+                className="md:hidden mt-1.5 text-xs font-bold text-blue-300 hover:text-white underline underline-offset-2 cursor-pointer"
+              >
+                {heroExpanded ? "Tampilkan lebih sedikit" : "Lihat selengkapnya"}
+              </button>
+            </div>
           </div>
 
           {/* Quick Action Button Box */}
@@ -446,9 +617,9 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
 
             <a
               href="#section-first-aid"
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-white text-xs font-medium border border-white/10 transition"
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 sm:py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white text-xs sm:text-sm font-bold border border-rose-400/50 shadow-lg shadow-rose-950/40 transition"
             >
-              <HeartPulse size={15} className="text-rose-400" />
+              <ShieldAlert size={17} className="text-white shrink-0" />
               <span>Prosedur Tanggap Gigitan</span>
             </a>
           </div>
@@ -529,84 +700,84 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
       </section>
 
       {/* 3. KARTU INDIKATOR UTAMA (KEY METRICS) */}
-      <section className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
         {/* Total Kasus */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-600">Total Kasus</span>
-            <div className="h-8 w-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Users size={16} />
+        <div className="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-xs flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11px] sm:text-xs font-bold text-slate-600 leading-tight">Total Kasus</span>
+            <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg sm:rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Users size={14} className="sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+          <div className="mt-2 sm:mt-3">
+            <div className="text-xl sm:text-3xl font-black text-slate-900 tracking-tight leading-none">
               {metrics.total}
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">Kasus gigitan terdata</p>
+            <p className="text-[10px] sm:text-[11px] text-slate-500 mt-1">Kasus gigitan terdata</p>
           </div>
         </div>
 
         {/* Aktif Pemantauan */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-amber-200 bg-linear-to-b from-amber-50/40 to-white shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-900">Aktif Observasi</span>
-            <div className="h-8 w-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
-              <Clock size={16} />
+        <div className="bg-white rounded-2xl p-3 sm:p-5 border border-amber-200 bg-linear-to-b from-amber-50/40 to-white shadow-xs flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11px] sm:text-xs font-bold text-amber-900 leading-tight">Aktif Observasi</span>
+            <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg sm:rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <Clock size={14} className="sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-2xl sm:text-3xl font-black text-amber-900 tracking-tight">
+          <div className="mt-2 sm:mt-3">
+            <div className="text-xl sm:text-3xl font-black text-amber-900 tracking-tight leading-none">
               {metrics.aktif}
             </div>
-            <p className="text-[11px] text-amber-800 mt-0.5">Masa observasi 14 hari</p>
+            <p className="text-[10px] sm:text-[11px] text-amber-800 mt-1">Masa observasi 14 hari</p>
           </div>
         </div>
 
         {/* Selesai Observasi */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200 bg-linear-to-b from-emerald-50/40 to-white shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-900">Observasi Tuntas</span>
-            <div className="h-8 w-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
-              <CheckCircle2 size={16} />
+        <div className="bg-white rounded-2xl p-3 sm:p-5 border border-emerald-200 bg-linear-to-b from-emerald-50/40 to-white shadow-xs flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11px] sm:text-xs font-bold text-emerald-900 leading-tight">Observasi Tuntas</span>
+            <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg sm:rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <CheckCircle2 size={14} className="sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-2xl sm:text-3xl font-black text-emerald-900 tracking-tight">
+          <div className="mt-2 sm:mt-3">
+            <div className="text-xl sm:text-3xl font-black text-emerald-900 tracking-tight leading-none">
               {metrics.selesai}
             </div>
-            <p className="text-[11px] text-emerald-800 mt-0.5">Kondisi aman & sehat</p>
+            <p className="text-[10px] sm:text-[11px] text-emerald-800 mt-1">Kondisi aman & sehat</p>
           </div>
         </div>
 
         {/* Hewan Berisiko */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-rose-200 bg-linear-to-b from-rose-50/40 to-white shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-rose-900">Hewan Berisiko</span>
-            <div className="h-8 w-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
-              <AlertTriangle size={16} />
+        <div className="bg-white rounded-2xl p-3 sm:p-5 border border-rose-200 bg-linear-to-b from-rose-50/40 to-white shadow-xs flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11px] sm:text-xs font-bold text-rose-900 leading-tight">Hewan Berisiko</span>
+            <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg sm:rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+              <AlertTriangle size={14} className="sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-2xl sm:text-3xl font-black text-rose-900 tracking-tight">
+          <div className="mt-2 sm:mt-3">
+            <div className="text-xl sm:text-3xl font-black text-rose-900 tracking-tight leading-none">
               {metrics.hewanRisiko}
             </div>
-            <p className="text-[11px] text-rose-800 mt-0.5">Mati / hilang / kabur</p>
+            <p className="text-[10px] sm:text-[11px] text-rose-800 mt-1">Mati / hilang / kabur</p>
           </div>
         </div>
 
-        {/* Cakupan Vaksinasi VAR */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-indigo-200 bg-linear-to-b from-indigo-50/40 to-white shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-indigo-900">Dosis VAR Diberikan</span>
-            <div className="h-8 w-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
-              <Syringe size={16} />
+        {/* Cakupan Vaksinasi VAR (full-width di mobile grid 2 kolom) */}
+        <div className="col-span-2 md:col-span-1 lg:col-span-1 bg-white rounded-2xl p-3 sm:p-5 border border-indigo-200 bg-linear-to-b from-indigo-50/40 to-white shadow-xs flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11px] sm:text-xs font-bold text-indigo-900 leading-tight">Dosis VAR Diberikan</span>
+            <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg sm:rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+              <Syringe size={14} className="sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-2xl sm:text-3xl font-black text-indigo-900 tracking-tight">
+          <div className="mt-2 sm:mt-3">
+            <div className="text-xl sm:text-3xl font-black text-indigo-900 tracking-tight leading-none">
               {metrics.totalDosisVar}
             </div>
-            <p className="text-[11px] text-indigo-800 mt-0.5 font-medium">
+            <p className="text-[10px] sm:text-[11px] text-indigo-800 mt-1 font-medium">
               Regimen 0, 7, 21 ({metrics.varLengkap} pasien tuntas)
             </p>
           </div>
@@ -616,110 +787,218 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
       {/* 4. VISUALISASI GRAFIK UTAMA */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Grafik 1: Sebaran Kasus per Kelurahan */}
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4 min-w-0">
-          <div className="flex items-center justify-between">
-            <div>
+        <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-xs space-y-4 min-w-0 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900">Sebaran Kasus per Kelurahan</h3>
-              <p className="text-xs text-slate-500">Distribusi wilayah kerja UPTD Puskesmas Sananwetan</p>
+              <p className="text-xs text-slate-500">Diurutkan dari kasus terbanyak ke tersedikit</p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold">
+            <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold shrink-0">
               Wilayah Sananwetan
             </span>
           </div>
 
-          <div className="h-72 w-full pt-2 min-w-0">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={260}>
-              <BarChart data={kelurahanBarData} margin={{ top: 10, right: 10, left: -20, bottom: 25 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis
-                  dataKey="kelurahan"
-                  tick={{ fontSize: 11, fill: "#475569" }}
-                  interval={0}
-                  angle={-25}
-                  textAnchor="end"
-                />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0F172A",
-                    borderRadius: "12px",
-                    color: "#FFFFFF",
-                    fontSize: "12px",
-                    border: "none",
-                    boxShadow: "0 10px 15px -3px rgba(0,0,0,0.3)"
-                  }}
-                />
-                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "10px" }} />
-                <Bar dataKey="Aktif" stackId="a" fill="#F59E0B" name="Dalam Pemantauan" radius={[0, 0, 0, 0]} />
-                <Bar dataKey="Selesai" stackId="a" fill="#10B981" name="Selesai Observasi" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Grafik 2: Spesies Hewan Penular Rabies */}
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4 min-w-0">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Spesies Hewan Gigitan (HPR)</h3>
-              <p className="text-xs text-slate-500">Proporsi jenis hewan penular rabies yang terlibat</p>
-            </div>
-            <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold">
-              Spesies HPR
-            </span>
-          </div>
-
-          <div className="h-72 w-full flex items-center justify-center min-w-0">
-            {spesiesPieData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={260}>
-                <PieChart>
-                  <Pie
-                    data={spesiesPieData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={95}
-                    paddingAngle={3}
-                    dataKey="value"
-                    label={({ name, percent }) => `${name} (${((percent || 0) * 100).toFixed(0)}%)`}
-                    labelLine={false}
-                  >
-                    {spesiesPieData.map((_, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS_PIE[index % COLORS_PIE.length]} />
-                    ))}
-                  </Pie>
+          <div className="w-full pt-1 min-w-0" style={{ height: isMobile ? 340 : 288 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              {isMobile ? (
+                <BarChart
+                  data={kelurahanBarData}
+                  layout="vertical"
+                  margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E2E8F0" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10, fill: "#475569" }} />
+                  <YAxis
+                    type="category"
+                    dataKey="kelurahan"
+                    width={92}
+                    interval={0}
+                    tick={{ fontSize: 11, fill: "#334155", fontWeight: 600 }}
+                  />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "#0F172A",
                       borderRadius: "12px",
                       color: "#FFFFFF",
                       fontSize: "12px",
-                      border: "none"
+                      border: "none",
+                      boxShadow: "0 10px 15px -3px rgba(0,0,0,0.3)"
                     }}
                   />
-                  <Legend wrapperStyle={{ fontSize: "12px" }} />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="text-xs text-slate-400 text-center">Belum ada data spesies gigitan untuk filter ini</div>
-            )}
+                  <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "8px" }} />
+                  <Bar
+                    dataKey="Aktif"
+                    stackId="a"
+                    fill="#F59E0B"
+                    name="Dalam Pemantauan"
+                    barSize={22}
+                  >
+                    <LabelList
+                      dataKey="Aktif"
+                      position="center"
+                      fill="#FFFFFF"
+                      fontSize={10}
+                      fontWeight={700}
+                      formatter={(val: unknown) => (Number(val) > 0 ? String(val) : "")}
+                    />
+                  </Bar>
+                  <Bar
+                    dataKey="Selesai"
+                    stackId="a"
+                    fill="#10B981"
+                    name="Selesai Observasi"
+                    radius={[0, 4, 4, 0]}
+                    barSize={22}
+                  >
+                    <LabelList
+                      dataKey="Selesai"
+                      position="center"
+                      fill="#FFFFFF"
+                      fontSize={10}
+                      fontWeight={700}
+                      formatter={(val: unknown) => (Number(val) > 0 ? String(val) : "")}
+                    />
+                  </Bar>
+                </BarChart>
+              ) : (
+                <BarChart data={kelurahanBarData} margin={{ top: 10, right: 10, left: -20, bottom: 25 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <XAxis
+                    dataKey="kelurahan"
+                    tick={{ fontSize: 11, fill: "#475569" }}
+                    interval={0}
+                    angle={-25}
+                    textAnchor="end"
+                  />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#0F172A",
+                      borderRadius: "12px",
+                      color: "#FFFFFF",
+                      fontSize: "12px",
+                      border: "none",
+                      boxShadow: "0 10px 15px -3px rgba(0,0,0,0.3)"
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "10px" }} />
+                  <Bar dataKey="Aktif" stackId="a" fill="#F59E0B" name="Dalam Pemantauan">
+                    <LabelList
+                      dataKey="Aktif"
+                      position="center"
+                      fill="#FFFFFF"
+                      fontSize={10}
+                      fontWeight={700}
+                      formatter={(val: unknown) => (Number(val) > 0 ? String(val) : "")}
+                    />
+                  </Bar>
+                  <Bar dataKey="Selesai" stackId="a" fill="#10B981" name="Selesai Observasi" radius={[4, 4, 0, 0]}>
+                    <LabelList
+                      dataKey="Selesai"
+                      position="center"
+                      fill="#FFFFFF"
+                      fontSize={10}
+                      fontWeight={700}
+                      formatter={(val: unknown) => (Number(val) > 0 ? String(val) : "")}
+                    />
+                  </Bar>
+                </BarChart>
+              )}
+            </ResponsiveContainer>
           </div>
         </div>
 
+        {/* Grafik 2: Spesies Hewan Penular Rabies */}
+        <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-xs space-y-4 min-w-0 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-slate-900">Spesies Hewan Gigitan (HPR)</h3>
+              <p className="text-xs text-slate-500">Proporsi jenis hewan penular rabies yang terlibat</p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold shrink-0">
+              Spesies HPR
+            </span>
+          </div>
+
+          {spesiesPieData.length > 0 ? (
+            <div className="space-y-3 min-w-0">
+              <div className="h-56 sm:h-64 w-full flex items-center justify-center min-w-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={spesiesPieData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius="48%"
+                      outerRadius="82%"
+                      paddingAngle={3}
+                      dataKey="value"
+                      label={renderPiePercentLabel}
+                      labelLine={false}
+                    >
+                      {spesiesPieData.map((_, index) => (
+                        <Cell key={`cell-${index}`} fill={COLORS_PIE[index % COLORS_PIE.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(value: unknown, name: unknown) => {
+                        const num = Number(value) || 0;
+                        const pct = totalSpesiesCount > 0 ? Math.round((num / totalSpesiesCount) * 100) : 0;
+                        return [`${num} kasus (${pct}%)`, String(name)];
+                      }}
+                      contentStyle={{
+                        backgroundColor: "#0F172A",
+                        borderRadius: "12px",
+                        color: "#FFFFFF",
+                        fontSize: "12px",
+                        border: "none"
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              {/* Legend bawah rapi agar tidak terpotong di lebar 320px–360px */}
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-1">
+                {spesiesPieData.map((entry, index) => {
+                  const pct = totalSpesiesCount > 0 ? Math.round((entry.value / totalSpesiesCount) * 100) : 0;
+                  return (
+                    <div
+                      key={entry.name}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: COLORS_PIE[index % COLORS_PIE.length] }}
+                      />
+                      <span>
+                        {entry.name}: {entry.value} kasus ({pct}%)
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="h-56 flex items-center justify-center text-xs text-slate-400 text-center">
+              Belum ada data spesies gigitan untuk filter ini
+            </div>
+          )}
+        </div>
+
         {/* Grafik 3: Tren Kasus Bulanan */}
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4 min-w-0">
-          <div className="flex items-center justify-between">
-            <div>
+        <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-xs space-y-4 min-w-0 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900">Tren Kasus Gigitan Bulanan</h3>
               <p className="text-xs text-slate-500">Distribusi kejadian gigitan per bulan berjalan</p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
+            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold shrink-0">
               Kurva Epidemiologi
             </span>
           </div>
 
-          <div className="h-72 w-full pt-2 min-w-0">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={260}>
+          <div className="h-64 sm:h-72 w-full pt-2 min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={monthlyTrendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorKasus" x1="0" y1="0" x2="0" y2="1">
@@ -728,8 +1007,8 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis dataKey="bulan" tick={{ fontSize: 11, fill: "#475569" }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
+                <XAxis dataKey="bulan" tick={{ fontSize: 10, fill: "#475569" }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: "#475569" }} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "#0F172A",
@@ -754,24 +1033,32 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
         </div>
 
         {/* Grafik 4: Distribusi Kelompok Usia Korban */}
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4 min-w-0">
-          <div className="flex items-center justify-between">
-            <div>
+        <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-xs space-y-4 min-w-0 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900">Demografi Kelompok Usia Korban</h3>
               <p className="text-xs text-slate-500">Rentang usia populasi terdampak kasus gigitan</p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold">
+            <span className="px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold shrink-0">
               Demografi
             </span>
           </div>
 
           <div className="h-72 w-full pt-2 min-w-0">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={260}>
-              <BarChart data={ageGroupData} margin={{ top: 10, right: 10, left: -20, bottom: 10 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={ageGroupData} margin={{ top: 24, right: 12, left: -18, bottom: 24 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis dataKey="kelompok" tick={{ fontSize: 11, fill: "#475569" }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
+                <XAxis
+                  dataKey="kelompok"
+                  interval={0}
+                  angle={-30}
+                  textAnchor="end"
+                  height={48}
+                  tick={{ fontSize: 10, fill: "#475569", fontWeight: 600 }}
+                />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: "#475569" }} />
                 <Tooltip
+                  cursor={false}
                   contentStyle={{
                     backgroundColor: "#0F172A",
                     borderRadius: "12px",
@@ -780,7 +1067,21 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                     border: "none"
                   }}
                 />
-                <Bar dataKey="Jumlah" fill="#8B5CF6" radius={[6, 6, 0, 0]} name="Korban Gigitan" />
+                <Bar
+                  dataKey="Jumlah"
+                  fill="#7C3AED"
+                  radius={[6, 6, 0, 0]}
+                  name="Korban Gigitan"
+                  maxBarSize={48}
+                >
+                  <LabelList
+                    dataKey="Jumlah"
+                    position="top"
+                    fill="#4C1D95"
+                    fontSize={11}
+                    fontWeight={800}
+                  />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -814,10 +1115,10 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
             <thead className="bg-slate-50 text-slate-900 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
               <tr>
                 <th className="px-4 py-3">Inisial Korban</th>
-                <th className="px-4 py-3">Usia</th>
+                <th className="px-4 py-3">Kelompok Usia</th>
                 <th className="px-4 py-3">Wilayah Kelurahan</th>
                 <th className="px-4 py-3">Spesies HPR</th>
-                <th className="px-4 py-3">Tanggal Kejadian</th>
+                <th className="px-4 py-3">Bulan Kejadian</th>
                 <th className="px-4 py-3 text-right">Status Observasi</th>
               </tr>
             </thead>
@@ -831,7 +1132,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                       </span>
                       <span>{item.initialName}</span>
                     </td>
-                    <td className="px-4 py-3">{item.umur}</td>
+                    <td className="px-4 py-3">{item.kelompokUsia}</td>
                     <td className="px-4 py-3">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 font-medium">
                         <MapPin size={11} className="text-slate-500" />
@@ -839,7 +1140,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                       </span>
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-800">{item.hewan}</td>
-                    <td className="px-4 py-3 text-slate-600">{item.tanggal}</td>
+                    <td className="px-4 py-3 text-slate-600">{item.bulanTahun}</td>
                     <td className="px-4 py-3 text-right">
                       <span
                         className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold ${
@@ -882,7 +1183,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                         {item.initialName}
                       </div>
                       <div className="text-[13px] text-slate-700">
-                        Usia: {item.umur}
+                        {item.kelompokUsia}
                       </div>
                     </div>
                   </div>
@@ -907,8 +1208,8 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                     <span className="font-semibold text-slate-900 text-right">{item.hewan}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-600 font-medium">Tanggal:</span>
-                    <span className="font-semibold text-slate-900 text-right">{item.tanggal}</span>
+                    <span className="text-slate-600 font-medium">Waktu:</span>
+                    <span className="font-semibold text-slate-900 text-right">{item.bulanTahun}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-600 font-medium">Status:</span>

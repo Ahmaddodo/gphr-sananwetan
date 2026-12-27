@@ -869,17 +869,37 @@ function testSimpanData() {
   return res;
 }
 
-// 4. ENDPOINT GET (Hanya untuk pengecekan status atau membaca data - TIDAK MENULIS DATA)
+// 4. ENDPOINT GET (Status sistem atau baca data dengan validasi token)
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : "";
+  var token = (e && e.parameter && e.parameter.token) ? String(e.parameter.token).trim() : "";
+
   if (action === "read" || action === "search" || action === "list") {
+    var authUserGet = token ? validateSessionToken(token) : null;
+    if (token && !authUserGet) {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "unauthorized",
+        code: "INVALID_TOKEN",
+        message: "Sesi tidak valid atau telah kedaluwarsa. Silakan login kembali.",
+        data: []
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
     var query = (e && e.parameter && e.parameter.q) ? e.parameter.q.toLowerCase() : "";
-    var readRes = bacaDaftarLaporan(query);
+    var readRes = bacaDaftarLaporan(query, authUserGet);
     return ContentService.createTextOutput(JSON.stringify(readRes)).setMimeType(ContentService.MimeType.JSON);
   }
 
   if (action === "getAccounts" || action === "readAccounts" || action === "petugas") {
-    var accountsRes = bacaDaftarPetugas();
+    var adminUserGet = validateSessionToken(token);
+    if (!adminUserGet || (!adminUserGet.isKoordinator && String(adminUserGet.username).toLowerCase() !== "admin")) {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "unauthorized",
+        code: "INVALID_TOKEN",
+        message: "Akses daftar petugas hanya untuk Admin yang telah login.",
+        data: []
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+    var accountsRes = bacaDaftarPetugas(false);
     return ContentService.createTextOutput(JSON.stringify(accountsRes)).setMimeType(ContentService.MimeType.JSON);
   }
 
@@ -925,35 +945,302 @@ function doPost(e) {
   }
 
   var action = (data && data.action) ? data.action : (e && e.parameter && e.parameter.action ? e.parameter.action : "save");
+  var reqToken = (data && data.token) ? String(data.token).trim() : (e && e.parameter && e.parameter.token ? String(e.parameter.token).trim() : "");
+
+  // === AUTENTIKASI LOGIN SERVER-SIDE ===
+  if (action === "login") {
+    var loginRes = loginPetugasServer(data.username, data.password, Boolean(data.rememberMe));
+    return ContentService.createTextOutput(JSON.stringify(loginRes)).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  if (action === "logout") {
+    var logoutRes = logoutPetugasServer(reqToken);
+    return ContentService.createTextOutput(JSON.stringify(logoutRes)).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  if (action === "validateSession") {
+    var sessUser = validateSessionToken(reqToken);
+    if (!sessUser) {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "unauthorized",
+        code: "INVALID_TOKEN",
+        message: "Sesi tidak valid atau telah kedaluwarsa."
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "success",
+      user: sessUser
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
 
   if (action === "read" || action === "search") {
+    var authUserPost = validateSessionToken(reqToken);
+    if (!authUserPost) {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "unauthorized",
+        code: "INVALID_TOKEN",
+        message: "Sesi login tidak valid atau telah kedaluwarsa. Silakan login kembali.",
+        data: []
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
     var q = (data && data.q) ? String(data.q).toLowerCase() : "";
-    var readResPost = bacaDaftarLaporan(q);
+    var readResPost = bacaDaftarLaporan(q, authUserPost);
     return ContentService.createTextOutput(JSON.stringify(readResPost)).setMimeType(ContentService.MimeType.JSON);
   }
 
   if (action === "getAccounts" || action === "readAccounts") {
-    var accountsResPost = bacaDaftarPetugas();
+    var adminCheckGet = validateSessionToken(reqToken);
+    if (!adminCheckGet || (!adminCheckGet.isKoordinator && String(adminCheckGet.username).toLowerCase() !== "admin")) {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "unauthorized",
+        code: "INVALID_TOKEN",
+        message: "Akses ditolak. Diperlukan sesi Admin aktif.",
+        data: []
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+    var accountsResPost = bacaDaftarPetugas(false);
     return ContentService.createTextOutput(JSON.stringify(accountsResPost)).setMimeType(ContentService.MimeType.JSON);
   }
 
   if (action === "saveAccounts" || action === "syncAccounts" || action === "updateAccounts") {
+    var adminCheckSave = validateSessionToken(reqToken);
+    if (!adminCheckSave || String(adminCheckSave.username).toLowerCase() !== "admin") {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "unauthorized",
+        code: "INVALID_TOKEN",
+        message: "Akses ditolak. Hanya Admin yang dapat mengubah akun petugas."
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
     var saveAccRes = simpanDaftarPetugas(data.accounts || data.petugas || data);
     return ContentService.createTextOutput(JSON.stringify(saveAccRes)).setMimeType(ContentService.MimeType.JSON);
   }
 
   if (action === "saveAllPatients" || action === "syncAllPatients" || action === "bulkPatients") {
+    var authBulk = validateSessionToken(reqToken);
+    if (!authBulk || (!authBulk.isKoordinator && String(authBulk.username).toLowerCase() !== "admin")) {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "unauthorized",
+        code: "INVALID_TOKEN",
+        message: "Akses ditolak. Diperlukan sesi Admin/Koordinator aktif."
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
     var bulkPatRes = simpanSemuaPasien(data.patients || data.cases || data.data || data);
     return ContentService.createTextOutput(JSON.stringify(bulkPatRes)).setMimeType(ContentService.MimeType.JSON);
   }
 
   if (action === "repairSheet" || action === "fixHeaders" || action === "formatSheet" || action === "autoFix") {
+    var adminRepair = validateSessionToken(reqToken);
+    if (!adminRepair || String(adminRepair.username).toLowerCase() !== "admin") {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "unauthorized",
+        code: "INVALID_TOKEN",
+        message: "Akses ditolak. Diperlukan sesi Admin aktif."
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
     var repairRes = rapikanDanFormatSheet();
     return ContentService.createTextOutput(JSON.stringify(repairRes)).setMimeType(ContentService.MimeType.JSON);
   }
 
   var hasil = prosesDataMasuk(data, action);
   return ContentService.createTextOutput(JSON.stringify(hasil)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// === HELPER KEAMANAN & AUTENTIKASI SERVER-SIDE ===
+function getServerSalt_() {
+  var props = PropertiesService.getScriptProperties();
+  var salt = props.getProperty("GHPR_PASSWORD_SALT");
+  if (!salt) {
+    salt = Utilities.getUuid() + "-" + Utilities.getUuid();
+    props.setProperty("GHPR_PASSWORD_SALT", salt);
+  }
+  return salt;
+}
+
+function sha256HexServer_(input) {
+  var rawBytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(input), Utilities.Charset.UTF_8);
+  var hex = "";
+  for (var i = 0; i < rawBytes.length; i++) {
+    var b = (rawBytes[i] + 256) % 256;
+    hex += (b < 16 ? "0" : "") + b.toString(16);
+  }
+  return hex;
+}
+
+function hashPasswordServer_(plainPassword, username) {
+  var salt = getServerSalt_();
+  return sha256HexServer_(salt + ":" + String(username || "").trim().toLowerCase() + ":" + String(plainPassword || ""));
+}
+
+function constantTimeEqual_(a, b) {
+  var sa = String(a || "");
+  var sb = String(b || "");
+  if (sa.length !== sb.length) return false;
+  var diff = 0;
+  for (var i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function getSessionSheet_(ss) {
+  var sheet = ss.getSheetByName("Sesi_Login");
+  if (!sheet) {
+    sheet = ss.insertSheet("Sesi_Login");
+    sheet.getRange(1, 1, 1, 7).setValues([["tokenHash", "username", "nama", "role", "kelurahan", "isKoordinator", "expiresAt"]]);
+    sheet.hideSheet();
+  }
+  return sheet;
+}
+
+function validateSessionToken(rawToken) {
+  if (!rawToken || String(rawToken).trim() === "") return null;
+  try {
+    var ss = getTargetSpreadsheet();
+    if (!ss) return null;
+    var sheet = ss.getSheetByName("Sesi_Login");
+    if (!sheet || sheet.getLastRow() <= 1) return null;
+    var tokenHash = sha256HexServer_(String(rawToken).trim());
+    var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getValues();
+    var now = Date.now();
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var storedHash = String(rows[i][0] || "");
+      var exp = Number(rows[i][6] || 0);
+      if (constantTimeEqual_(storedHash, tokenHash) && exp > now) {
+        var uName = String(rows[i][1] || "").trim().toLowerCase();
+        var isK = rows[i][5] === true || String(rows[i][5]).toLowerCase() === "true" || uName === "admin";
+        return {
+          id: "user-" + uName,
+          username: uName,
+          nama: String(rows[i][2] || ""),
+          role: String(rows[i][3] || ""),
+          kelurahan: String(rows[i][4] || "Sananwetan"),
+          isKoordinator: isK,
+          canCreate: true,
+          canUpdate: true,
+          canDelete: uName === "admin"
+        };
+      }
+    }
+  } catch (err) {}
+  return null;
+}
+
+function loginPetugasServer(usernameInput, passwordInput, rememberMe) {
+  var cleanUser = String(usernameInput || "").trim().toLowerCase();
+  var exactPass = String(passwordInput || "");
+  if (!cleanUser || !exactPass) {
+    return { status: "error", code: "INVALID_CREDENTIALS", message: "Username atau kata sandi salah." };
+  }
+
+  // Batas percobaan gagal di server: 5 kali -> kunci 60 detik
+  var cache = CacheService.getScriptCache();
+  var failKey = "ghpr_fail_" + cleanUser;
+  var lockKey = "ghpr_lock_" + cleanUser;
+  if (cache.get(lockKey)) {
+    return {
+      status: "locked",
+      code: "TOO_MANY_ATTEMPTS",
+      retryAfterSeconds: 60,
+      message: "Terlalu banyak percobaan gagal. Silakan tunggu 1 menit."
+    };
+  }
+
+  var accountsRes = bacaDaftarPetugas(true);
+  var list = (accountsRes && accountsRes.data) ? accountsRes.data : [];
+  var matched = null;
+  for (var i = 0; i < list.length; i++) {
+    if (String(list[i].username || "").trim().toLowerCase() === cleanUser) {
+      matched = list[i];
+      break;
+    }
+  }
+
+  var isValid = false;
+  if (matched && matched.password) {
+    var storedHash = String(matched.password).trim();
+    var expectedHash = hashPasswordServer_(exactPass, cleanUser);
+    isValid = constantTimeEqual_(storedHash, expectedHash);
+    // Kompatibilitas hash lama yang dibuat oleh panel Admin (cryptoAuth.ts)
+    if (!isValid && storedHash.length === 64) {
+      var legacySalt = "UPT_PUSKESMAS_SANANWETAN_GHPR_SURVEILANS_SALT_V1";
+      if (
+        constantTimeEqual_(storedHash, sha256HexServer_(legacySalt + ":" + cleanUser + ":" + exactPass)) ||
+        constantTimeEqual_(storedHash, sha256HexServer_(legacySalt + "::" + exactPass)) ||
+        constantTimeEqual_(storedHash, sha256HexServer_(exactPass))
+      ) {
+        isValid = true;
+      }
+    }
+    // Kompatibilitas migrasi jika baris di sheet belum pernah di-hash oleh admin
+    if (!isValid && storedHash.length !== 64 && constantTimeEqual_(storedHash, exactPass)) {
+      isValid = true;
+    }
+  }
+
+  if (!isValid || !matched) {
+    var fails = Number(cache.get(failKey) || "0") + 1;
+    cache.put(failKey, String(fails), 300);
+    if (fails >= 5) {
+      cache.put(lockKey, "1", 60);
+      cache.remove(failKey);
+      return {
+        status: "locked",
+        code: "TOO_MANY_ATTEMPTS",
+        retryAfterSeconds: 60,
+        message: "Terlalu banyak percobaan gagal. Silakan tunggu 1 menit."
+      };
+    }
+    return { status: "error", code: "INVALID_CREDENTIALS", message: "Username atau kata sandi salah." };
+  }
+
+  cache.remove(failKey);
+  cache.remove(lockKey);
+
+  // Buat token sesi kriptografis (7 hari jika rememberMe, 12 jam jika tidak)
+  var token = Utilities.getUuid() + "-" + Utilities.getUuid();
+  var tokenHash = sha256HexServer_(token);
+  var expiresAt = Date.now() + (rememberMe ? (7 * 24 * 60 * 60 * 1000) : (12 * 60 * 60 * 1000));
+  var ss = getTargetSpreadsheet();
+  var sessSheet = getSessionSheet_(ss);
+  var isK = Boolean(matched.isKoordinator || matched.kelurahan === "Semua" || cleanUser === "admin");
+  sessSheet.appendRow([tokenHash, cleanUser, matched.nama, matched.role, isK ? "Semua" : matched.kelurahan, isK ? "true" : "false", expiresAt]);
+
+  return {
+    status: "success",
+    token: token,
+    expiresAt: expiresAt,
+    user: {
+      id: matched.id,
+      username: cleanUser,
+      nama: matched.nama,
+      nip: matched.nip,
+      jabatan: matched.jabatan,
+      kelurahan: isK ? "Semua" : matched.kelurahan,
+      role: matched.role,
+      email: matched.email,
+      isKoordinator: isK,
+      canCreate: true,
+      canUpdate: true,
+      canDelete: cleanUser === "admin"
+    }
+  };
+}
+
+function logoutPetugasServer(rawToken) {
+  if (!rawToken) return { status: "success" };
+  try {
+    var ss = getTargetSpreadsheet();
+    var sheet = ss ? ss.getSheetByName("Sesi_Login") : null;
+    if (!sheet || sheet.getLastRow() <= 1) return { status: "success" };
+    var tokenHash = sha256HexServer_(String(rawToken).trim());
+    var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (constantTimeEqual_(String(rows[i][0] || ""), tokenHash)) {
+        sheet.deleteRow(i + 2);
+      }
+    }
+  } catch (err) {}
+  return { status: "success" };
 }
 
 // FUNGSI PERBAIKAN STRUKTUR SPREADSHEET & PEMULIHAN DATA BERGESER SECARA OTOMATIS
@@ -1156,8 +1443,8 @@ function rapikanDanFormatSheet() {
   }
 }
 
-// FUNGSI MEMBACA DAFTAR LAPORAN DARI SPREADSHEET
-function bacaDaftarLaporan(query) {
+// FUNGSI MEMBACA DAFTAR LAPORAN DARI SPREADSHEET (dengan penyaringan kelurahan sisi server berdasarkan token)
+function bacaDaftarLaporan(query, authUser) {
   try {
     var ss = getTargetSpreadsheet();
     if (!ss) return { status: "error", message: "Spreadsheet tidak ditemukan", data: [] };
@@ -1171,6 +1458,11 @@ function bacaDaftarLaporan(query) {
     var startRow = 2;
     var numRows = lastRow - 1;
     var rows = sheet.getRange(startRow, 1, numRows, lastCol).getValues();
+
+    var isAllWilayah = Boolean(
+      authUser && (authUser.isKoordinator || authUser.kelurahan === "Semua" || String(authUser.username).toLowerCase() === "admin")
+    );
+    var userKelLower = authUser ? String(authUser.kelurahan || "").trim().toLowerCase() : "";
 
     var list = [];
     for (var r = rows.length - 1; r >= 0; r--) {
@@ -1189,6 +1481,14 @@ function bacaDaftarLaporan(query) {
         tglSubmit = idVal;
         idVal = String(row[1] || "");
         namaKorban = String(row[2] || namaKorban);
+      }
+
+      // Penyaringan kelurahan WAJIB di server untuk petugas non-admin
+      if (authUser && !isAllWilayah && userKelLower) {
+        var rowKel = String(
+          rowObj["Kelurahan"] || rowObj["kelurahan"] || rowObj["kelurahan_final"] || rowObj["Kelurahan Kejadian"] || ""
+        ).trim().toLowerCase();
+        if (rowKel !== userKelLower) continue;
       }
 
       if (query && query !== "") {
@@ -1212,7 +1512,8 @@ function bacaDaftarLaporan(query) {
 }
 
 // FUNGSI MEMBACA DAFTAR PETUGAS DARI SHEET 'Data_Petugas'
-function bacaDaftarPetugas() {
+// includeHash hanya boleh true untuk pemakaian internal server (loginPetugasServer)
+function bacaDaftarPetugas(includeHash) {
   try {
     var ss = getTargetSpreadsheet();
     if (!ss) return { status: "error", message: "Spreadsheet tidak ditemukan", data: [] };
@@ -1237,8 +1538,8 @@ function bacaDaftarPetugas() {
       }
       var uName = String(obj["username"] || obj["Username"] || "").trim();
       if (uName) {
-        var isK = obj["isKoordinator"] === true || String(obj["isKoordinator"]).toLowerCase() === "true" || String(obj["isKoordinator"]) === "1";
-        accounts.push({
+        var isK = obj["isKoordinator"] === true || String(obj["isKoordinator"]).toLowerCase() === "true" || String(obj["isKoordinator"]) === "1" || uName.toLowerCase() === "admin";
+        var item = {
           id: String(obj["id"] || ("user-" + uName)),
           nama: String(obj["nama"] || obj["Nama Petugas"] || ""),
           nip: String(obj["nip"] || obj["NIP"] || ""),
@@ -1246,13 +1547,16 @@ function bacaDaftarPetugas() {
           kelurahan: String(obj["kelurahan"] || obj["Wilayah Kelurahan"] || "Sananwetan"),
           role: String(obj["role"] || obj["Role / Hak Akses"] || "Petugas Wilayah"),
           username: uName,
-          password: String(obj["password"] || obj["Password Hash"] || ""),
           email: String(obj["email"] || obj["Email"] || ""),
           isKoordinator: isK,
           canCreate: true,
           canUpdate: true,
-          canDelete: isK
-        });
+          canDelete: uName.toLowerCase() === "admin"
+        };
+        if (includeHash === true) {
+          item.password = String(obj["password"] || obj["Password Hash"] || "");
+        }
+        accounts.push(item);
       }
     }
     return { status: "success", count: accounts.length, data: accounts };

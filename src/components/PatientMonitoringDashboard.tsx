@@ -23,30 +23,48 @@ import {
   ArrowUpDown,
   RefreshCw,
   Sparkles,
-  AlertTriangle
+  AlertTriangle,
+  Settings,
+  MoreVertical,
+  ChevronDown,
+  ChevronUp,
+  Lock,
+  Unlock,
+  MessageCircle,
+  Loader2,
+  LogOut
 } from "lucide-react";
 import {
   PatientMonitoringItem,
-  UserAccessProfile,
-  KelurahanWilayah
+  UserAccessProfile
 } from "../types";
 import {
   KELURAHAN_LIST,
-  PREDEFINED_USER_PROFILES,
   getFilteredPatientsByAccess,
-  saveActiveUserProfile,
   deletePatientById,
   canUserDeleteCases,
-  syncPatientsFromGoogleSheets,
   pullAllCloudData,
-  calculateObservationDay
+  calculateObservationDay,
+  isValidStatsRecord,
+  upsertPatient
 } from "../lib/patientMonitoring";
+import {
+  addDaysToYmd,
+  applyCorrectionMetadata,
+  buildUnlockRequestWhatsAppUrl,
+  CorrectionAccessResult,
+  evaluatePatientCorrectionAccess,
+  formatShortIndoDate,
+  formatWibDateTime,
+  getTodayWibYmd,
+  isAdminOrKoordinator
+} from "../lib/correctionWindow";
+import { sendToAppsScript, DEFAULT_WEB_APP_URL } from "../lib/googleSheets";
+import { addToOfflineQueue, isAppOnline } from "../lib/offlineSyncService";
 import { checkPatientNotificationBadge } from "../lib/notificationService";
 import { PatientUpdateModal } from "./PatientUpdateModal";
 import { PatientDetailModal } from "./PatientDetailModal";
 import { DeletePatientConfirmModal } from "./DeletePatientConfirmModal";
-import { LogIn, LogOut, KeyRound, Check, Github, ExternalLink, Wifi, WifiOff } from "lucide-react";
-import { getPendingQueueCount, isAppOnline } from "../lib/offlineSyncService";
 
 interface PatientMonitoringDashboardProps {
   patientsList: PatientMonitoringItem[];
@@ -88,7 +106,10 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   );
   const [statusFilter, setStatusFilter] = useState<string>("Semua");
   const [quickFilter, setQuickFilter] = useState<"all" | "due" | "new">("all");
+  const [sortBy, setSortBy] = useState<"priority" | "newest" | "oldest" | "name_asc">("priority");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [isProfilePanelOpen, setIsProfilePanelOpen] = useState<boolean>(false);
+  const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
 
   // Modal states
   const [selectedPatientForUpdate, setSelectedPatientForUpdate] = useState<PatientMonitoringItem | null>(null);
@@ -97,6 +118,222 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   const [showLogoutConfirm, setShowLogoutConfirm] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string>("");
   const [isSyncingSheets, setIsSyncingSheets] = useState<boolean>(false);
+  const [lockedModalInfo, setLockedModalInfo] = useState<{
+    patient: PatientMonitoringItem;
+    access: CorrectionAccessResult;
+  } | null>(null);
+  const [confirmCorrectionInfo, setConfirmCorrectionInfo] = useState<{
+    patient: PatientMonitoringItem;
+    access: CorrectionAccessResult;
+    target: "update" | "form";
+  } | null>(null);
+  const [unlockingPatientId, setUnlockingPatientId] = useState<string | null>(null);
+
+  const isAdminKoordinator = isAdminOrKoordinator(currentUser);
+
+  // Permintaan buka Update atau Form PE (patuhi masa koreksi 7 hari & konfirmasi)
+  const requestEditPatient = (patient: PatientMonitoringItem, target: "update" | "form") => {
+    const access = evaluatePatientCorrectionAccess(patient, currentUser);
+    if (!access.canEdit) {
+      setLockedModalInfo({ patient, access });
+      return;
+    }
+    if (access.requiresCorrectionConfirm) {
+      setConfirmCorrectionInfo({ patient, access, target });
+      return;
+    }
+    if (target === "update") {
+      setSelectedPatientForUpdate(patient);
+    } else {
+      onEditFullFormCase(patient);
+    }
+  };
+
+  // Admin: Buka Kunci 7 Hari (simpan di kolom Catatan Perkembangan Harian yang sudah ada)
+  const handleAdminUnlock7Days = async (patient: PatientMonitoringItem) => {
+    if (!isAdminKoordinator || unlockingPatientId) return;
+    setUnlockingPatientId(patient.id_kasus);
+    try {
+      const todayYmd = getTodayWibYmd();
+      const newUntilYmd = addDaysToYmd(todayYmd, 7);
+      const clickedAt = formatWibDateTime();
+      const existingCatatan =
+        patient.catatanPerkembanganHarian ||
+        patient.fullData?.catatanPerkembanganHarian ||
+        "";
+      const updatedCatatan = applyCorrectionMetadata(existingCatatan, {
+        unlock: {
+          untilYmd: newUntilYmd,
+          by: currentUser.nama,
+          at: clickedAt
+        }
+      });
+
+      const updatedPatient: PatientMonitoringItem = {
+        ...patient,
+        catatanPerkembanganHarian: updatedCatatan,
+        lastUpdated: new Date().toLocaleString("id-ID"),
+        fullData: {
+          ...(patient.fullData || {}),
+          catatanPerkembanganHarian: updatedCatatan
+        } as any
+      };
+
+      upsertPatient(updatedPatient);
+
+      const rawData: Record<string, any> = patient.fullData || {};
+      const payload: Record<string, any> = {
+        ...rawData,
+        id_kasus: patient.id_kasus,
+        action: "update",
+        is_update: true,
+        namaKorban: patient.namaKorban,
+        waktuKejadian: patient.waktuKejadian || rawData.waktuKejadian || "",
+        tanggalKejadian: patient.tanggalKejadian || patient.waktuKejadian || rawData.waktuKejadian || "",
+        kelurahanDomisili: patient.kelurahanDomisili || patient.kelurahan || "",
+        statusPemantauan: patient.statusPemantauan,
+        "Status Pemantauan": patient.statusPemantauan,
+        hariObservasiKe: 14,
+        "Hari Observasi": 14,
+        catatanPerkembanganHarian: updatedCatatan,
+        "Catatan Perkembangan Harian": updatedCatatan,
+        lastUpdated: updatedPatient.lastUpdated,
+        "Terakhir Diperbarui": updatedPatient.lastUpdated
+      };
+
+      const targetUrl = (webAppUrl || DEFAULT_WEB_APP_URL).trim();
+      if (isAppOnline() && targetUrl) {
+        try {
+          await sendToAppsScript(targetUrl, payload as any, "update");
+        } catch {
+          addToOfflineQueue({
+            type: "status_update",
+            caseId: patient.id_kasus,
+            patientName: patient.namaKorban || patient.id_kasus,
+            kelurahan: patient.kelurahanDomisili || patient.kelurahan || "",
+            payload
+          });
+        }
+      } else {
+        addToOfflineQueue({
+          type: "status_update",
+          caseId: patient.id_kasus,
+          patientName: patient.namaKorban || patient.id_kasus,
+          kelurahan: patient.kelurahanDomisili || patient.kelurahan || "",
+          payload
+        });
+      }
+
+      onRefreshPatients();
+      setToastMessage(
+        `Kunci pasien ${patient.namaKorban || patient.id_kasus} dibuka 7 hari s.d. ${formatShortIndoDate(newUntilYmd)} pukul 23.59 WIB oleh ${currentUser.nama}.`
+      );
+      setTimeout(() => setToastMessage(""), 6000);
+    } finally {
+      setUnlockingPatientId(null);
+    }
+  };
+
+  // Helper format umur ("70 Tahun Th" -> "70 th", kosong -> peringatan)
+  const formatPatientAge = (raw?: string | number | null): { text: string; isMissing: boolean } => {
+    if (raw === null || raw === undefined) return { text: "Umur belum diisi", isMissing: true };
+    const s = String(raw).trim();
+    if (!s || s === "-" || s.toLowerCase() === "null" || s.toLowerCase() === "undefined") {
+      return { text: "Umur belum diisi", isMissing: true };
+    }
+    const lower = s.toLowerCase();
+    if (lower.includes("bln") || lower.includes("bulan")) {
+      const m = lower.match(/\d+/);
+      return m ? { text: `${m[0]} bln`, isMissing: false } : { text: s, isMissing: false };
+    }
+    const numMatch = s.match(/\d+/);
+    if (numMatch) {
+      return { text: `${numMatch[0]} th`, isMissing: false };
+    }
+    const cleaned = s.replace(/\b(tahun|thn|th)\b/gi, "").trim();
+    if (!cleaned || cleaned === "-") return { text: "Umur belum diisi", isMissing: true };
+    return { text: `${cleaned} th`, isMissing: false };
+  };
+
+  // Helper format kelurahan (di luar 7 wilayah -> "Luar Wilayah (...)")
+  const formatPatientKelurahan = (kel?: string): string => {
+    const clean = (kel || "").trim();
+    if (!clean || clean === "-") return "Kelurahan belum diisi";
+    const matched = KELURAHAN_LIST.find((k) => k.toLowerCase() === clean.toLowerCase());
+    if (matched) return `Kel. ${matched}`;
+    if (clean.toLowerCase().startsWith("luar wilayah")) return clean;
+    return `Luar Wilayah (${clean})`;
+  };
+
+  // Helper format status (kosong -> badge abu "Belum ada status")
+  const getStatusBadgeInfo = (status?: string): { label: string; className: string } => {
+    const clean = (status || "").trim();
+    if (!clean || clean === "-") {
+      return {
+        label: "Belum ada status",
+        className: "bg-slate-100 text-slate-600 border-slate-200"
+      };
+    }
+    if (clean === "Selesai Observasi (14 Hari)") {
+      return {
+        label: clean,
+        className: "bg-emerald-50 text-emerald-800 border-emerald-200"
+      };
+    }
+    if (clean === "Perlu Follow-up VAR") {
+      return {
+        label: clean,
+        className: "bg-amber-50 text-amber-800 border-amber-200"
+      };
+    }
+    if (clean === "Dirujuk / Perawatan Lanjut") {
+      return {
+        label: clean,
+        className: "bg-rose-50 text-rose-800 border-rose-200"
+      };
+    }
+    return {
+      label: clean,
+      className: "bg-blue-50 text-blue-800 border-blue-200"
+    };
+  };
+
+  // Predikat tunggal untuk Perlu Follow-up VAR === Filter Jatuh Tempo VAR / Hewan
+  const isDueVarOrAnimal = (p: PatientMonitoringItem): boolean => {
+    const badge = checkPatientNotificationBadge(p);
+    if (badge.isDue) return true;
+    const animalStatus = (p.statusHewanObservasi || "").trim();
+    return (
+      p.statusPemantauan !== "Selesai Observasi (14 Hari)" &&
+      (animalStatus.includes("Mati") || animalStatus.includes("Positif"))
+    );
+  };
+
+  const getPatientTimestamp = (p: PatientMonitoringItem): number => {
+    const raw = (p.timestamp_submit || p.tanggalKejadian || p.waktuKejadian || "").trim();
+    if (!raw) return 0;
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) return d.getTime();
+    const dmy = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (dmy) {
+      return new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1])).getTime();
+    }
+    return 0;
+  };
+
+  useEffect(() => {
+    if (!openCardMenuId) return;
+    const closeMenu = () => setOpenCardMenuId(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenCardMenuId(null);
+    };
+    window.addEventListener("click", closeMenu);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("click", closeMenu);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openCardMenuId]);
 
   // Handler sync dari Google Sheets
   const handleSyncFromGoogleSheets = async () => {
@@ -190,54 +427,92 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   // Hak akses admin untuk input pasien baru & menu admin (hanya username admin)
   const isAdminUser = (currentUser?.username || "").toLowerCase() === "admin";
 
-  // Filtered Patients List with quickFilter consideration
-  const displayedPatients = useMemo(() => {
-    let list = getFilteredPatientsByAccess(
+  // Hak akses hapus: Admin & Koordinator (untuk membersihkan data kosong / TEST)
+  const canDelete = useMemo(() => {
+    return canUserDeleteCases(currentUser);
+  }, [currentUser]);
+
+  // Basis data terfilter (Kelurahan + Status + Search) yang digunakan bersama oleh kartu statistik & daftar
+  const baseFilteredPatients = useMemo(() => {
+    return getFilteredPatientsByAccess(
       currentUser,
       selectedKelurahanFilter,
       statusFilter,
       searchQuery,
       patientsList
     );
+  }, [patientsList, currentUser, selectedKelurahanFilter, statusFilter, searchQuery]);
 
-    if (quickFilter === "due") {
-      list = list.filter((p) => {
-        const badge = checkPatientNotificationBadge(p);
-        return badge.isDue || p.statusHewanObservasi.includes("Mati") || p.statusHewanObservasi.includes("Positif");
-      });
-    } else if (quickFilter === "new") {
-      list = list.filter((p) => {
-        const badge = checkPatientNotificationBadge(p);
-        return badge.isNew;
-      });
-    }
+  // Record valid untuk statistik (tanpa nama kosong / kode diawali TEST)
+  const statsBaseList = useMemo(() => {
+    return baseFilteredPatients.filter((p) => isValidStatsRecord(p));
+  }, [baseFilteredPatients]);
 
-    return list;
-  }, [patientsList, currentUser, selectedKelurahanFilter, statusFilter, searchQuery, quickFilter]);
-
-  // Hak akses hapus: HANYA tampil dan diizinkan untuk username "admin"
-  const canDelete = useMemo(() => {
-    return canUserDeleteCases(currentUser);
-  }, [currentUser]);
-
-  // Statistics calculation for user's scope
+  // Statistics calculation (100% konsisten dengan filter aktif di bawahnya)
   const stats = useMemo(() => {
-    const scopedList = patientsList.filter((p) => {
-      if (!currentUser.isKoordinator && currentUser.kelurahan !== "Semua") {
-        return p.kelurahan.toLowerCase() === currentUser.kelurahan.toLowerCase();
-      }
-      return true;
-    });
-
-    const total = scopedList.length;
-    const aktif = scopedList.filter((p) => p.statusPemantauan === "Dalam Pemantauan (Aktif)").length;
-    const perluVar = scopedList.filter((p) => p.statusPemantauan === "Perlu Follow-up VAR").length;
-    const selesai = scopedList.filter((p) => p.statusPemantauan === "Selesai Observasi (14 Hari)").length;
-    const dueCount = scopedList.filter((p) => checkPatientNotificationBadge(p).isDue).length;
-    const newCount = scopedList.filter((p) => checkPatientNotificationBadge(p).isNew).length;
+    const total = statsBaseList.length;
+    const aktif = statsBaseList.filter((p) => p.statusPemantauan === "Dalam Pemantauan (Aktif)").length;
+    const dueCount = statsBaseList.filter((p) => isDueVarOrAnimal(p)).length;
+    const perluVar = dueCount; // Identik dengan jumlah filter Jatuh Tempo VAR / Hewan
+    const selesai = statsBaseList.filter((p) => p.statusPemantauan === "Selesai Observasi (14 Hari)").length;
+    const newCount = statsBaseList.filter((p) => checkPatientNotificationBadge(p).isNew).length;
 
     return { total, aktif, perluVar, selesai, dueCount, newCount };
-  }, [patientsList, currentUser]);
+  }, [statsBaseList]);
+
+  // Daftar pasien yang ditampilkan (dengan quickFilter + sorting Prioritas / Terbaru / Terlama / Nama A-Z)
+  const displayedPatients = useMemo(() => {
+    let list = [...baseFilteredPatients];
+
+    if (quickFilter === "due") {
+      list = list.filter((p) => isValidStatsRecord(p) && isDueVarOrAnimal(p));
+    } else if (quickFilter === "new") {
+      list = list.filter((p) => isValidStatsRecord(p) && checkPatientNotificationBadge(p).isNew);
+    }
+
+    const getPriorityRank = (p: PatientMonitoringItem): number => {
+      if (!isValidStatsRecord(p)) return 4; // Data kosong / TEST di paling bawah (khusus cleanup)
+      const badge = checkPatientNotificationBadge(p);
+      if (badge.isDue || isDueVarOrAnimal(p)) return 0; // (a) Terlambat / Jatuh Tempo hari ini
+      if (p.statusPemantauan === "Selesai Observasi (14 Hari)") return 3; // (d) Selesai paling bawah
+      if (p.statusPemantauan === "Dalam Pemantauan (Aktif)" && !badge.isNew) return 1; // (b) Aktif urut hari terkecil
+      if (badge.isNew) return 2; // (c) Pasien Baru
+      return 1;
+    };
+
+    list.sort((a, b) => {
+      if (sortBy === "newest") {
+        return getPatientTimestamp(b) - getPatientTimestamp(a);
+      }
+      if (sortBy === "oldest") {
+        return getPatientTimestamp(a) - getPatientTimestamp(b);
+      }
+      if (sortBy === "name_asc") {
+        return (a.namaKorban || "").localeCompare(b.namaKorban || "", "id", { sensitivity: "base" });
+      }
+
+      // Default: Prioritas
+      const rankA = getPriorityRank(a);
+      const rankB = getPriorityRank(b);
+      if (rankA !== rankB) return rankA - rankB;
+
+      if (rankA === 0) {
+        const badgeA = checkPatientNotificationBadge(a);
+        const badgeB = checkPatientNotificationBadge(b);
+        const lateA = (badgeA.dueLabel || "").includes("Terlambat") ? 0 : 1;
+        const lateB = (badgeB.dueLabel || "").includes("Terlambat") ? 0 : 1;
+        if (lateA !== lateB) return lateA - lateB;
+      }
+
+      if (rankA === 1) {
+        return calculateObservationDay(a) - calculateObservationDay(b);
+      }
+
+      return getPatientTimestamp(b) - getPatientTimestamp(a);
+    });
+
+    return list;
+  }, [baseFilteredPatients, quickFilter, sortBy]);
 
   const handleDeleteConfirmed = async (id_kasus: string) => {
     try {
@@ -291,101 +566,91 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         </div>
       )}
 
-      {/* 1. User Hak Akses & Profil Wilayah Card */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="h-12 w-12 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
-            <UserCheck size={24} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm sm:text-base font-bold text-slate-900 truncate">
+      {/* 1. Kartu Profil Petugas Ringkas 1 Baris (tanpa NIP & tanpa tombol duplikat) */}
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+        <button
+          id="btn-toggle-profile-panel"
+          type="button"
+          onClick={() => setIsProfilePanelOpen((prev) => !prev)}
+          className="w-full px-4 py-3 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50/70 transition cursor-pointer"
+          aria-expanded={isProfilePanelOpen}
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="h-9 w-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
+              <UserCheck size={18} />
+            </div>
+            <div className="flex items-center gap-2 min-w-0 flex-wrap sm:flex-nowrap">
+              <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
                 {currentUser.nama}
               </span>
-              <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                NIP. {currentUser.nip}
-              </span>
-              <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                currentUser.isKoordinator
-                  ? "bg-purple-100 text-purple-800 border border-purple-200"
-                  : "bg-blue-100 text-blue-800 border border-blue-200"
-              }`}>
-                {currentUser.isKoordinator ? "Koordinator (Akses Semua Wilayah)" : `Wilayah Kerja: Kel. ${currentUser.kelurahan}`}
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
+                  currentUser.isKoordinator
+                    ? "bg-purple-100 text-purple-800 border border-purple-200"
+                    : "bg-blue-100 text-blue-800 border border-blue-200"
+                }`}
+              >
+                {currentUser.isKoordinator ? "Admin • Semua Wilayah" : `PJ Kel. ${currentUser.kelurahan}`}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {currentUser.role} • <b>{currentUser.jabatan}</b>
-            </p>
           </div>
-        </div>
 
-        {/* Petugas Session Actions */}
-        <div className="w-full md:w-auto flex items-center justify-end gap-2 shrink-0 flex-wrap">
-          {onOpenOfflineSync && (
-            <button
-              id="btn-offline-sync-dashboard"
-              type="button"
-              onClick={onOpenOfflineSync}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3 py-2 text-xs font-bold text-blue-800 transition shadow-2xs cursor-pointer"
-              title="Buka panel antrean & sinkronisasi data offline"
-            >
-              <RefreshCw size={14} className="text-blue-600" />
-              <span>Sinkron Offline</span>
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0 text-slate-500">
+            <span className="hidden sm:inline text-[11px] font-semibold">Profil</span>
+            <Settings size={16} className="text-slate-600" />
+            {isProfilePanelOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          </div>
+        </button>
 
-          {onOpenGitHubSync && isAdminUser && (
-            <button
-              id="btn-github-sync-dashboard"
-              type="button"
-              onClick={onOpenGitHubSync}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-white transition shadow-2xs cursor-pointer"
-              title="Buka panel sinkronisasi repositori GitHub (ahmaddodo/form-ghpr-sananwetan)"
-            >
-              <Github size={14} className="text-white" />
-              <span>GitHub Sync</span>
-            </button>
-          )}
+        {isProfilePanelOpen && (
+          <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in duration-150">
+            <div className="text-xs text-slate-600 min-w-0">
+              <div className="font-semibold text-slate-800">{currentUser.role}</div>
+              <div className="text-[11px] text-slate-500">{currentUser.jabatan}</div>
+            </div>
 
-          {onOpenSettings && isAdminUser && (
-            <button
-              id="btn-setting-login-dashboard"
-              type="button"
-              onClick={onOpenSettings}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-3 py-2 text-xs font-bold text-indigo-800 transition shadow-2xs cursor-pointer"
-              title="Buka panel untuk melihat & mengedit pengaturan login petugas"
-            >
-              <KeyRound size={14} className="text-indigo-600" />
-              <span>Setting Login Petugas</span>
-            </button>
-          )}
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              {onOpenOfflineSync && (
+                <button
+                  id="btn-offline-sync-dashboard"
+                  type="button"
+                  onClick={onOpenOfflineSync}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3 py-2 text-xs font-bold text-blue-800 transition cursor-pointer whitespace-nowrap"
+                  title="Buka panel antrean & sinkronisasi data offline"
+                >
+                  <RefreshCw size={14} className="text-blue-600" />
+                  <span>Sinkron Offline</span>
+                </button>
+              )}
 
-          {onOpenLoginModal && isAdminUser && (
-            <button
-              id="btn-switch-account-dashboard"
-              type="button"
-              onClick={onOpenLoginModal}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 transition shadow-2xs cursor-pointer"
-              title="Ganti akun petugas"
-            >
-              <UserCheck size={14} className="text-blue-600" />
-              <span>Ganti Akun</span>
-            </button>
-          )}
+              {onOpenLoginModal && isAdminUser && (
+                <button
+                  id="btn-switch-account-dashboard"
+                  type="button"
+                  onClick={onOpenLoginModal}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 transition cursor-pointer whitespace-nowrap"
+                  title="Ganti akun petugas"
+                >
+                  <UserCheck size={14} className="text-blue-600" />
+                  <span>Ganti Akun</span>
+                </button>
+              )}
 
-          {onLogout && (
-            <button
-              id="btn-logout-dashboard"
-              type="button"
-              onClick={() => setShowLogoutConfirm(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3.5 py-2 text-xs font-bold text-rose-700 hover:text-rose-800 transition shadow-2xs cursor-pointer"
-              title="Keluar dari sesi akun petugas saat ini"
-            >
-              <LogOut size={14} className="text-rose-600" />
-              <span>Keluar (Log Out)</span>
-            </button>
-          )}
-        </div>
+              {onLogout && (
+                <button
+                  id="btn-logout-dashboard"
+                  type="button"
+                  onClick={() => setShowLogoutConfirm(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3.5 py-2 text-xs font-bold text-rose-700 hover:text-rose-800 transition cursor-pointer whitespace-nowrap"
+                  title="Keluar dari sesi akun petugas saat ini"
+                >
+                  <LogOut size={14} className="text-rose-600" />
+                  <span>Keluar (Log Out)</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 2. KPI Summary Statistics Cards */}
@@ -463,53 +728,54 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         </div>
       </div>
 
-      {/* 3. Filter & Search Toolbar */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-4">
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      {/* 3. Sticky Filter & Search Toolbar */}
+      <div className="sticky top-0 z-20 rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-xs p-3 sm:p-4 shadow-sm space-y-2.5">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2">
           {/* Search Input */}
           <div className="relative flex-1 min-w-0">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               id="input-search-monitoring-patient"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari pasien berdasarkan nama, ID Kasus, NIK, jenis hewan..."
-              className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
+              placeholder="Cari nama, ID Kasus, NIK, hewan..."
+              className="w-full pl-9 pr-14 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 bg-slate-100 hover:bg-slate-200 px-1.5 py-0.5 rounded"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-500 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 px-1.5 py-0.5 rounded cursor-pointer"
               >
                 Clear
               </button>
             )}
           </div>
 
-          {/* Action Buttons: Tarik Data Sheets, Input Baru (Khusus Admin) & Refresh */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Action Buttons: Tarik Data Sheets, Refresh, Input Pasien Baru */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
             <button
               id="btn-sync-sheets-dashboard"
               type="button"
               onClick={handleSyncFromGoogleSheets}
               disabled={isSyncingSheets}
-              className="px-3 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 text-xs font-bold transition shadow-2xs cursor-pointer flex items-center gap-1.5"
+              className="flex-1 sm:flex-none px-2.5 sm:px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 text-[11px] sm:text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
               title="Tarik seluruh data laporan terbaru dari Google Spreadsheet ke sistem pemantauan"
             >
-              <RefreshCw size={14} className={`text-emerald-700 ${isSyncingSheets ? "animate-spin" : ""}`} />
-              <span>{isSyncingSheets ? "Menyinkronkan..." : "Tarik Data Spreadsheet"}</span>
+              <RefreshCw size={13} className={`text-emerald-700 shrink-0 ${isSyncingSheets ? "animate-spin" : ""}`} />
+              <span>{isSyncingSheets ? "Sinkron..." : "Tarik Data"}</span>
             </button>
 
             <button
               id="btn-refresh-monitoring-data"
               type="button"
               onClick={onRefreshPatients}
-              className="p-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer flex items-center gap-1.5"
+              className="p-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
               title="Perbarui tampilan daftar data"
+              aria-label="Refresh daftar pasien"
             >
-              <RefreshCw size={14} />
+              <RefreshCw size={13} />
               <span className="hidden sm:inline">Refresh</span>
             </button>
 
@@ -518,23 +784,22 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                 id="btn-dashboard-new-patient"
                 type="button"
                 onClick={onNewInputCase}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white px-4 py-2.5 text-xs font-bold transition shadow-sm cursor-pointer"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white px-3 sm:px-4 py-2 text-[11px] sm:text-xs font-bold transition shadow-xs cursor-pointer whitespace-nowrap"
               >
-                <PlusCircle size={15} />
+                <PlusCircle size={14} className="shrink-0" />
                 <span>Input Pasien Baru</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Quick Filter Buttons & Dropdowns */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Quick Filter Pills */}
+        {/* Quick Filter Buttons, Dropdown Filter & Sort */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setQuickFilter("all")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                 quickFilter === "all"
                   ? "bg-slate-900 text-white shadow-xs"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -546,45 +811,43 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             <button
               type="button"
               onClick={() => setQuickFilter("due")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                 quickFilter === "due"
                   ? "bg-amber-600 text-white shadow-xs"
                   : "bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
               }`}
             >
-              <Clock size={12} />
+              <Clock size={11} className="shrink-0" />
               <span>Jatuh Tempo VAR / Hewan ({stats.dueCount})</span>
             </button>
 
             <button
               type="button"
               onClick={() => setQuickFilter("new")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                 quickFilter === "new"
                   ? "bg-blue-600 text-white shadow-xs"
                   : "bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100"
               }`}
             >
-              <Sparkles size={12} />
+              <Sparkles size={11} className="shrink-0" />
               <span>Pasien Baru ({stats.newCount})</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Filter Kelurahan */}
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-600 flex items-center gap-1">
-                <MapPin size={13} className="text-slate-400" />
-                Kelurahan:
-              </span>
+            <div className="flex items-center gap-1.5">
+              <MapPin size={12} className="text-slate-400 shrink-0" />
               {currentUser.isKoordinator ? (
                 <select
                   id="filter-kelurahan-select"
                   value={selectedKelurahanFilter}
                   onChange={(e) => setSelectedKelurahanFilter(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
+                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
+                  aria-label="Filter Kelurahan"
                 >
-                  <option value="Semua">Semua Kelurahan (7 Wilayah)</option>
+                  <option value="Semua">Semua Kelurahan</option>
                   {KELURAHAN_LIST.map((kel) => (
                     <option key={kel} value={kel}>
                       Kel. {kel}
@@ -592,24 +855,22 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                   ))}
                 </select>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 border border-blue-200 px-2.5 py-1 font-bold text-blue-800 text-xs">
-                  <ShieldCheck size={12} className="text-blue-600" />
-                  Kel. {currentUser.kelurahan} (Terkunci)
+                <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 border border-blue-200 px-2 py-1 font-bold text-blue-800 text-[11px] whitespace-nowrap">
+                  <ShieldCheck size={11} className="text-blue-600 shrink-0" />
+                  Kel. {currentUser.kelurahan}
                 </span>
               )}
             </div>
 
             {/* Filter Status Pemantauan */}
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-600 flex items-center gap-1">
-                <Filter size={13} className="text-slate-400" />
-                Status:
-              </span>
+            <div className="flex items-center gap-1.5">
+              <Filter size={12} className="text-slate-400 shrink-0" />
               <select
                 id="filter-status-select"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
+                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
+                aria-label="Filter Status"
               >
                 <option value="Semua">Semua Status</option>
                 <option value="Dalam Pemantauan (Aktif)">Dalam Pemantauan (Aktif)</option>
@@ -618,26 +879,40 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                 <option value="Dirujuk / Perawatan Lanjut">Dirujuk / Lanjut</option>
               </select>
             </div>
+
+            {/* Urutkan */}
+            <div className="flex items-center gap-1.5">
+              <ArrowUpDown size={12} className="text-slate-400 shrink-0" />
+              <select
+                id="sort-patients-select"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as "priority" | "newest" | "oldest" | "name_asc")}
+                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
+                aria-label="Urutkan Pasien"
+              >
+                <option value="priority">Urut: Prioritas</option>
+                <option value="newest">Urut: Terbaru</option>
+                <option value="oldest">Urut: Terlama</option>
+                <option value="name_asc">Urut: Nama A-Z</option>
+              </select>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* 4. Table & Cards of Monitored Patients */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-        {/* Active Filter Notice */}
-        {(selectedKelurahanFilter !== "Semua" || statusFilter !== "Semua" || quickFilter !== "all" || searchQuery.trim() !== "") && (
-          <div className="bg-amber-50/90 border-b border-amber-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 font-medium">
-            <div className="flex items-center gap-2">
-              <Filter size={13} className="text-amber-700 shrink-0" />
-              <span>
-                Filter aktif: Menampilkan <b>{displayedPatients.length}</b> dari <b>{stats.total}</b> pasien
-                {selectedKelurahanFilter !== "Semua" && ` • Kel. ${selectedKelurahanFilter}`}
-                {statusFilter !== "Semua" && ` • Status: ${statusFilter}`}
-                {quickFilter === "due" && " • Jatuh Tempo"}
-                {quickFilter === "new" && " • Pasien Baru"}
-                {searchQuery.trim() && ` • Cari: "${searchQuery}"`}
-              </span>
-            </div>
+        {/* Baris Hasil Filter (Selalu Tampil) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 font-medium pt-1">
+          <span>
+            Menampilkan <b className="text-slate-900">{displayedPatients.length}</b> dari <b className="text-slate-900">{baseFilteredPatients.length}</b> pasien
+            {selectedKelurahanFilter !== "Semua" && ` • ${formatPatientKelurahan(selectedKelurahanFilter)}`}
+            {statusFilter !== "Semua" && ` • ${statusFilter}`}
+            {quickFilter === "due" && " • Jatuh Tempo VAR / Hewan"}
+            {quickFilter === "new" && " • Pasien Baru"}
+          </span>
+
+          {(selectedKelurahanFilter !== (currentUser.isKoordinator ? "Semua" : currentUser.kelurahan) ||
+            statusFilter !== "Semua" ||
+            quickFilter !== "all" ||
+            searchQuery.trim() !== "") && (
             <button
               type="button"
               onClick={() => {
@@ -646,12 +921,16 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                 setQuickFilter("all");
                 setSearchQuery("");
               }}
-              className="underline text-amber-800 hover:text-amber-950 font-bold shrink-0 cursor-pointer"
+              className="underline text-blue-700 hover:text-blue-900 font-bold shrink-0 cursor-pointer"
             >
-              Reset Semua Filter
+              Reset Filter
             </button>
-          </div>
-        )}
+          )}
+        </div>
+      </div>
+
+      {/* 4. Table & Cards of Monitored Patients */}
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-visible md:overflow-hidden">
 
         {displayedPatients.length === 0 ? (
           <div className="py-14 px-6 text-center space-y-3">
@@ -695,7 +974,11 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {displayedPatients.map((patient) => (
+                  {displayedPatients.map((patient) => {
+                    const access = evaluatePatientCorrectionAccess(patient, currentUser);
+                    const obsDay = access.progressDays;
+                    const percent = Math.min(100, Math.round((obsDay / 14) * 100));
+                    return (
                     <tr
                       key={patient.id_kasus}
                       id={`patient-row-${patient.id_kasus}`}
@@ -707,7 +990,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                           {patient.id_kasus}
                         </span>
                         <span className="text-[11px] text-slate-400 block mt-1">
-                          {patient.waktuKejadian ? patient.waktuKejadian.slice(0, 10) : "-"}
+                          {access.incidentYmd ? formatShortIndoDate(access.incidentYmd) : "Belum diisi"}
                         </span>
                         {(patient.tanggalBerkunjungFaskes || patient.fullData?.tanggalBerkunjungFaskes) && (
                           <span className="text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-1 py-0.5 rounded block mt-0.5 w-fit font-medium" title={`Faskes: ${patient.namaFaskes || patient.fullData?.namaFaskes || "Puskesmas"}`}>
@@ -720,7 +1003,9 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                       <td className="py-3.5 px-4 align-top">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-slate-900 text-xs">
-                            {patient.namaKorban}
+                            {patient.namaKorban && patient.namaKorban.trim()
+                              ? patient.namaKorban
+                              : "Nama belum diisi"}
                           </span>
                           {(() => {
                             const badge = checkPatientNotificationBadge(patient);
@@ -743,9 +1028,17 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                             return null;
                           })()}
                         </div>
-                        <span className="text-[11px] text-slate-500 block mt-0.5">
-                          {patient.umurKorban} Th • {patient.jkKorban}
-                        </span>
+                        {(() => {
+                          const age = formatPatientAge(patient.umurKorban);
+                          return (
+                            <span className="text-[11px] text-slate-500 block mt-0.5">
+                              <span className={age.isMissing ? "text-amber-700 font-semibold" : ""}>
+                                {age.text}
+                              </span>
+                              {patient.jkKorban ? ` • ${patient.jkKorban}` : ""}
+                            </span>
+                          );
+                        })()}
                         {patient.kontakKorban && patient.kontakKorban !== "-" && (
                           <div className="text-[10px] text-slate-400 font-mono">
                             Tel: {patient.kontakKorban}
@@ -756,7 +1049,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                       {/* Kelurahan & Alamat */}
                       <td className="py-3.5 px-4 align-top">
                         <span className="inline-block font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded text-[11px]">
-                          Kel. {patient.kelurahan}
+                          {formatPatientKelurahan(patient.kelurahan)}
                         </span>
                         <p className="text-[11px] text-slate-500 truncate max-w-[180px] mt-0.5">
                           {patient.alamatKorban || "-"}
@@ -769,261 +1062,417 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                           {patient.spesiesHPR} {patient.rasHewan ? `(${patient.rasHewan})` : ""}
                         </div>
                         <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded mt-0.5 ${
-                          patient.statusHewanObservasi.includes("Mati") || patient.statusHewanObservasi.includes("Positif")
+                          (patient.statusHewanObservasi || "").includes("Mati") || (patient.statusHewanObservasi || "").includes("Positif")
                             ? "bg-rose-100 text-rose-800"
                             : "bg-slate-100 text-slate-600"
                         }`}>
-                          {patient.statusHewanObservasi}
+                          {patient.statusHewanObservasi || "-"}
                         </span>
                       </td>
 
                       {/* Observasi 14 Hari Progress */}
                       <td className="py-3.5 px-4 align-top">
-                        {(() => {
-                          const obsDay = calculateObservationDay(patient);
-                          const percent = Math.min(100, Math.round((obsDay / 14) * 100));
-                          return (
-                            <>
-                              <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 mb-1">
-                                <span>Hari ke-{obsDay} / 14</span>
-                                <span className="text-[10px] text-slate-500 font-mono">
-                                  {percent}%
-                                </span>
-                              </div>
-                              <div className="w-28 h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60 shadow-inner">
-                                <div
-                                  className={`h-full rounded-full transition-all duration-300 ${
-                                    obsDay >= 14 || patient.statusPemantauan === "Selesai Observasi (14 Hari)"
-                                      ? "bg-emerald-500"
-                                      : "bg-blue-600"
-                                  }`}
-                                  style={{ width: `${percent}%` }}
-                                />
-                              </div>
-                            </>
-                          );
-                        })()}
+                        {access.isIncidentDateMissing ? (
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">
+                            <AlertTriangle size={12} className="shrink-0" />
+                            <span>Tanggal kejadian belum diisi</span>
+                          </span>
+                        ) : (
+                          <>
+                            <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 mb-1">
+                              <span>Hari ke-{obsDay} / 14</span>
+                              <span className="text-[10px] text-slate-500 font-mono">
+                                {percent}%
+                              </span>
+                            </div>
+                            <div className="w-28 h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60 shadow-inner">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${
+                                  obsDay >= 14 || access.isCompleted
+                                    ? "bg-emerald-500"
+                                    : "bg-blue-600"
+                                }`}
+                                style={{ width: `${percent}%` }}
+                              />
+                            </div>
+                          </>
+                        )}
                       </td>
 
-                      {/* Status Pemantauan Badge */}
-                      <td className="py-3.5 px-4 align-top">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
-                            patient.statusPemantauan === "Selesai Observasi (14 Hari)"
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                              : patient.statusPemantauan === "Perlu Follow-up VAR"
-                              ? "bg-amber-50 text-amber-800 border-amber-200"
-                              : "bg-blue-50 text-blue-800 border-blue-200"
-                          }`}
-                        >
-                          {patient.statusPemantauan}
-                        </span>
+                      {/* Status Pemantauan & Masa Koreksi Badge */}
+                      <td className="py-3.5 px-4 align-top space-y-1">
+                        {(() => {
+                          const st = getStatusBadgeInfo(patient.statusPemantauan);
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${st.className}`}
+                            >
+                              {st.label}
+                            </span>
+                          );
+                        })()}
+
+                        {access.statusBadgeType === "locked" && (
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold max-w-[230px]">
+                            <Lock size={10} className="shrink-0" />
+                            <span className="leading-snug">{access.statusBadgeText}</span>
+                          </div>
+                        )}
+
+                        {(access.statusBadgeType === "window_open" || access.statusBadgeType === "last_day") && (
+                          <div className="inline-flex items-start gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold max-w-[240px]">
+                            <Clock size={10} className="shrink-0 mt-0.5" />
+                            <span className="leading-snug">{access.statusBadgeText}</span>
+                          </div>
+                        )}
+
+                        {access.isUnlockedByAdmin && access.unlockInfo && (
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                            <Unlock size={10} className="shrink-0" />
+                            <span>Dibuka s.d. {formatShortIndoDate(access.unlockInfo.untilYmd)}</span>
+                          </div>
+                        )}
                       </td>
 
                       {/* Action Buttons */}
                       <td className="py-3.5 px-4 align-top text-right">
-                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                          {/* Update Status Button */}
-                          <button
-                            id={`btn-update-patient-${patient.id_kasus}`}
-                            type="button"
-                            onClick={() => setSelectedPatientForUpdate(patient)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white px-2.5 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
-                            title="Update status pemantauan & log harian"
-                          >
-                            <Activity size={12} />
-                            <span>Update</span>
-                          </button>
-
-                          {/* Detail Button */}
-                          <button
-                            id={`btn-detail-patient-${patient.id_kasus}`}
-                            type="button"
-                            onClick={() => setSelectedPatientForDetail(patient)}
-                            className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
-                            title="Lihat resume kartu pemantauan"
-                          >
-                            <Eye size={14} />
-                          </button>
-
-                          {/* Edit Full Form Button */}
-                          <button
-                            id={`btn-edit-full-${patient.id_kasus}`}
-                            type="button"
-                            onClick={() => onEditFullFormCase(patient)}
-                            className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 text-blue-700 transition cursor-pointer"
-                            title="Buka form penyelidikan PE GHPR lengkap (Edit)"
-                          >
-                            <Edit3 size={14} />
-                          </button>
-
-                          {/* Print / Cetak PDF Button */}
-                          {onPrintPatientCase && (
+                        <div className="flex flex-col items-end gap-1.5">
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                            {/* Update Status Button */}
                             <button
-                              id={`btn-print-patient-${patient.id_kasus}`}
+                              id={`btn-update-patient-${patient.id_kasus}`}
                               type="button"
-                              onClick={() => onPrintPatientCase(patient)}
-                              className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-700 transition cursor-pointer"
-                              title="Cetak & Pratinjau Form PE PDF Pasien Ini"
+                              onClick={() => requestEditPatient(patient, "update")}
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer ${
+                                access.canEdit
+                                  ? "bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white"
+                                  : "bg-slate-200 hover:bg-slate-300 text-slate-600 border border-slate-300"
+                              }`}
+                              title={
+                                access.canEdit
+                                  ? "Update status pemantauan & log harian"
+                                  : access.blockReason === "expired"
+                                  ? "Masa koreksi berakhir (terkunci)"
+                                  : "Di luar wilayah domisili Anda"
+                              }
                             >
-                              <Printer size={14} />
+                              {access.canEdit ? <Activity size={12} /> : <Lock size={12} />}
+                              <span>Update</span>
                             </button>
-                          )}
 
-                          {/* Delete Button (HANYA tampil untuk username admin) */}
-                          {canDelete && (
+                            {/* Detail Button */}
                             <button
-                              id={`btn-delete-patient-${patient.id_kasus}`}
+                              id={`btn-detail-patient-${patient.id_kasus}`}
                               type="button"
-                              onClick={() => setSelectedPatientForDelete(patient)}
-                              className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 transition cursor-pointer"
-                              title="Hapus dari tampilan layar pemantauan (selesai observasi)"
+                              onClick={() => setSelectedPatientForDetail(patient)}
+                              className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                              title="Lihat resume kartu pemantauan"
                             >
-                              <Trash2 size={14} />
+                              <Eye size={14} />
+                            </button>
+
+                            {/* Edit Full Form Button */}
+                            <button
+                              id={`btn-edit-full-${patient.id_kasus}`}
+                              type="button"
+                              onClick={() => requestEditPatient(patient, "form")}
+                              className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                                access.canEdit
+                                  ? "border-slate-200 bg-slate-50 hover:bg-blue-50 text-blue-700"
+                                  : "border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-400"
+                              }`}
+                              title={
+                                access.canEdit
+                                  ? "Buka form penyelidikan PE GHPR lengkap (Edit)"
+                                  : access.blockReason === "expired"
+                                  ? "Form PE terkunci (masa koreksi berakhir)"
+                                  : "Di luar wilayah domisili Anda"
+                              }
+                            >
+                              {access.canEdit ? <Edit3 size={14} /> : <Lock size={14} />}
+                            </button>
+
+                            {/* Print / Cetak PDF Button */}
+                            {onPrintPatientCase && (
+                              <button
+                                id={`btn-print-patient-${patient.id_kasus}`}
+                                type="button"
+                                onClick={() => onPrintPatientCase(patient)}
+                                className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-700 transition cursor-pointer"
+                                title="Cetak & Pratinjau Form PE PDF Pasien Ini"
+                              >
+                                <Printer size={14} />
+                              </button>
+                            )}
+
+                            {/* Delete Button (Admin / Koordinator) */}
+                            {canDelete && (
+                              <button
+                                id={`btn-delete-patient-${patient.id_kasus}`}
+                                type="button"
+                                onClick={() => setSelectedPatientForDelete(patient)}
+                                className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 transition cursor-pointer"
+                                title="Hapus data pasien"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Tombol Khusus Admin: Buka Kunci 7 Hari pada pasien terkunci */}
+                          {isAdminKoordinator && access.isExpired && (
+                            <button
+                              id={`btn-unlock-7d-${patient.id_kasus}`}
+                              type="button"
+                              disabled={unlockingPatientId === patient.id_kasus}
+                              onClick={() => handleAdminUnlock7Days(patient)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-2 py-1 text-[10.5px] font-bold transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                              title="Perpanjang masa koreksi user selama 7 hari dari hari ini"
+                            >
+                              {unlockingPatientId === patient.id_kasus ? (
+                                <Loader2 size={11} className="animate-spin shrink-0" />
+                              ) : (
+                                <Unlock size={11} className="shrink-0" />
+                              )}
+                              <span>Buka Kunci 7 Hari</span>
                             </button>
                           )}
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
-            {/* Mobile / Tablet Cards View */}
+            {/* Mobile / Tablet Cards View (maks. 4 tombol 1 baris, Hapus & Buka Kunci di menu titik tiga) */}
             <div className="md:hidden divide-y divide-slate-200">
-              {displayedPatients.map((patient) => (
-                <div key={patient.id_kasus} className="p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-bold text-slate-900 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
-                      {patient.id_kasus}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                        patient.statusPemantauan === "Selesai Observasi (14 Hari)"
-                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                          : patient.statusPemantauan === "Perlu Follow-up VAR"
-                          ? "bg-amber-50 text-amber-800 border-amber-200"
-                          : "bg-blue-50 text-blue-800 border-blue-200"
-                      }`}
-                    >
-                      {patient.statusPemantauan}
-                    </span>
-                  </div>
+              {displayedPatients.map((patient) => {
+                const age = formatPatientAge(patient.umurKorban);
+                const statusBadge = getStatusBadgeInfo(patient.statusPemantauan);
+                const notifBadge = checkPatientNotificationBadge(patient);
+                const access = evaluatePatientCorrectionAccess(patient, currentUser);
+                const obsDay = access.progressDays;
+                const percent = Math.min(100, Math.round((obsDay / 14) * 100));
+                const isMenuOpen = openCardMenuId === patient.id_kasus;
+                const hasMenuItems = canDelete || (isAdminKoordinator && access.isExpired);
 
-                  <div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <h4 className="text-sm font-bold text-slate-900">{patient.namaKorban}</h4>
-                      {(() => {
-                        const badge = checkPatientNotificationBadge(patient);
-                        if (badge.isDue) {
-                          return (
-                            <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold px-1.5 py-0.2 rounded-md flex items-center gap-0.5 animate-pulse">
-                              <Clock size={10} />
-                              <span>{badge.dueLabel || "Jatuh Tempo"}</span>
-                            </span>
-                          );
-                        }
-                        if (badge.isNew) {
-                          return (
-                            <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-bold px-1.5 py-0.2 rounded-md flex items-center gap-0.5">
-                              <Sparkles size={10} />
-                              <span>Pasien Baru</span>
-                            </span>
-                          );
-                        }
-                        return null;
-                      })()}
-                    </div>
-                    <p className="text-xs text-slate-500">
-                      {patient.umurKorban} Th • Kel. <b>{patient.kelurahan}</b>
-                    </p>
-                    <p className="text-xs text-slate-600 mt-1">
-                      HPR: <b>{patient.spesiesHPR}</b> ({patient.statusHewanObservasi})
-                    </p>
-                  </div>
+                return (
+                  <div key={patient.id_kasus} className="p-3.5 space-y-2.5 relative">
+                    {/* Baris atas: ID Kasus + Status Badge + Menu Titik Tiga */}
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-mono text-[11px] font-bold text-slate-900 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded truncate max-w-[155px]">
+                        {patient.id_kasus}
+                      </span>
 
-                  {/* Progress Observasi */}
-                  {(() => {
-                    const obsDay = calculateObservationDay(patient);
-                    const percent = Math.min(100, Math.round((obsDay / 14) * 100));
-                    return (
-                      <div className="bg-slate-50 rounded-xl p-2.5 space-y-1.5 border border-slate-100">
-                        <div className="flex justify-between text-[11px] font-bold text-slate-700">
-                          <span>Observasi Hari ke-{obsDay} / 14</span>
-                          <span className="text-slate-500 font-mono">{percent}%</span>
-                        </div>
-                        <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              obsDay >= 14 || patient.statusPemantauan === "Selesai Observasi (14 Hari)"
-                                ? "bg-emerald-500"
-                                : "bg-blue-600"
-                            }`}
-                            style={{ width: `${percent}%` }}
-                          />
-                        </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap ${statusBadge.className}`}
+                        >
+                          {statusBadge.label}
+                        </span>
+
+                        {hasMenuItems && (
+                          <div className="relative">
+                            <button
+                              id={`btn-card-menu-${patient.id_kasus}`}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenCardMenuId(isMenuOpen ? null : patient.id_kasus);
+                              }}
+                              className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+                              aria-label="Menu lainnya"
+                              aria-expanded={isMenuOpen}
+                            >
+                              <MoreVertical size={16} />
+                            </button>
+
+                            {isMenuOpen && (
+                              <div
+                                className="absolute right-0 top-full mt-1 z-30 w-44 rounded-xl border border-slate-200 bg-white shadow-lg py-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {isAdminKoordinator && access.isExpired && (
+                                  <button
+                                    id={`btn-unlock-7d-mob-${patient.id_kasus}`}
+                                    type="button"
+                                    disabled={unlockingPatientId === patient.id_kasus}
+                                    onClick={() => {
+                                      setOpenCardMenuId(null);
+                                      handleAdminUnlock7Days(patient);
+                                    }}
+                                    className="w-full px-3 py-2 text-left text-xs font-bold text-indigo-700 hover:bg-indigo-50 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                  >
+                                    <Unlock size={14} className="shrink-0" />
+                                    <span>Buka Kunci 7 Hari</span>
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    id={`btn-delete-patient-mob-${patient.id_kasus}`}
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenCardMenuId(null);
+                                      setSelectedPatientForDelete(patient);
+                                    }}
+                                    className="w-full px-3 py-2 text-left text-xs font-bold text-rose-700 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <Trash2 size={14} className="shrink-0" />
+                                    <span>Hapus Data</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    );
-                  })()}
+                    </div>
 
-                  {/* Action Buttons Mobile */}
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                    <div className="flex items-center gap-1.5">
+                    {/* Nama, Umur, Kelurahan, HPR */}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-sm font-bold text-slate-900 break-words">
+                          {patient.namaKorban && patient.namaKorban.trim()
+                            ? patient.namaKorban
+                            : "Nama belum diisi"}
+                        </h4>
+                        {notifBadge.isDue && (
+                          <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md inline-flex items-center gap-0.5">
+                            <Clock size={10} className="shrink-0" />
+                            <span>{notifBadge.dueLabel || "Jatuh Tempo"}</span>
+                          </span>
+                        )}
+                        {!notifBadge.isDue && notifBadge.isNew && (
+                          <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center gap-0.5">
+                            <Sparkles size={10} className="shrink-0" />
+                            <span>Pasien Baru</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        <span className={age.isMissing ? "text-amber-700 font-semibold" : ""}>
+                          {age.text}
+                        </span>
+                        {" • "}
+                        <b className="text-slate-700">{formatPatientKelurahan(patient.kelurahan)}</b>
+                      </p>
+
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        HPR: <b>{patient.spesiesHPR || "-"}</b>
+                        {patient.statusHewanObservasi ? ` (${patient.statusHewanObservasi})` : ""}
+                      </p>
+                    </div>
+
+                    {/* Badge Masa Koreksi / Terkunci / Buka Kunci Admin */}
+                    {(access.statusBadgeType !== "none" || access.isUnlockedByAdmin) && (
+                      <div className="flex flex-col gap-1">
+                        {access.statusBadgeType === "missing_date" && (
+                          <span className="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[10.5px] font-bold">
+                            <AlertTriangle size={12} className="shrink-0" />
+                            <span>{access.statusBadgeText}</span>
+                          </span>
+                        )}
+                        {access.statusBadgeType === "locked" && (
+                          <span className="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 border border-slate-300 text-[10.5px] font-bold">
+                            <Lock size={11} className="shrink-0" />
+                            <span>{access.statusBadgeText}</span>
+                          </span>
+                        )}
+                        {(access.statusBadgeType === "window_open" || access.statusBadgeType === "last_day") && (
+                          <span className="inline-flex items-start gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[10.5px] font-semibold leading-snug">
+                            <Clock size={11} className="shrink-0 mt-0.5" />
+                            <span>{access.statusBadgeText}</span>
+                          </span>
+                        )}
+                        {access.isUnlockedByAdmin && access.unlockInfo && (
+                          <span className="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                            <Unlock size={10} className="shrink-0" />
+                            <span>
+                              Dibuka s.d. {formatShortIndoDate(access.unlockInfo.untilYmd)} oleh {access.unlockInfo.by}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Progress Observasi */}
+                    <div className="bg-slate-50 rounded-xl p-2.5 space-y-1 border border-slate-100">
+                      <div className="flex justify-between text-[11px] font-bold text-slate-700">
+                        <span>
+                          {access.isIncidentDateMissing
+                            ? "Observasi menunggu Tanggal Kejadian"
+                            : `Observasi Hari ke-${obsDay} / 14`}
+                        </span>
+                        <span className="text-slate-500 font-mono">
+                          {access.isIncidentDateMissing ? "-" : `${percent}%`}
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            obsDay >= 14 || access.isCompleted
+                              ? "bg-emerald-500"
+                              : "bg-blue-600"
+                          }`}
+                          style={{ width: `${access.isIncidentDateMissing ? 0 : percent}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Maks. 4 Tombol Aksi Mobile (1 baris, tidak pecah, tidak terpotong di 320px-430px) */}
+                    <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-slate-100">
                       <button
                         type="button"
                         onClick={() => setSelectedPatientForDetail(patient)}
-                        className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                        className="w-full min-w-0 px-1 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                       >
-                        <Eye size={13} />
+                        <Eye size={12} className="shrink-0" />
                         <span>Detail</span>
                       </button>
+
                       <button
                         type="button"
-                        onClick={() => onEditFullFormCase(patient)}
-                        className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                        onClick={() => requestEditPatient(patient, "form")}
+                        className={`w-full min-w-0 px-1 py-2 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+                          access.canEdit
+                            ? "bg-blue-50 hover:bg-blue-100 text-blue-700"
+                            : "bg-slate-100 hover:bg-slate-200 text-slate-400 border border-slate-200"
+                        }`}
                       >
-                        <Edit3 size={13} />
+                        {access.canEdit ? <Edit3 size={12} className="shrink-0" /> : <Lock size={11} className="shrink-0" />}
                         <span>Form PE</span>
                       </button>
-                      {onPrintPatientCase && (
-                        <button
-                          type="button"
-                          onClick={() => onPrintPatientCase(patient)}
-                          className="p-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer border border-emerald-200"
-                          title="Cetak Form PE PDF"
-                        >
-                          <Printer size={13} />
-                          <span>Cetak</span>
-                        </button>
-                      )}
-                    </div>
 
-                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setSelectedPatientForUpdate(patient)}
-                        className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-2xs flex items-center gap-1 cursor-pointer"
+                        onClick={() => onPrintPatientCase && onPrintPatientCase(patient)}
+                        disabled={!onPrintPatientCase}
+                        className="w-full min-w-0 px-1 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 text-emerald-700 text-[11px] font-bold transition flex items-center justify-center gap-1 whitespace-nowrap border border-emerald-200 cursor-pointer"
+                        title="Cetak Form PE PDF"
                       >
-                        <Activity size={13} />
+                        <Printer size={12} className="shrink-0" />
+                        <span>Cetak</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => requestEditPatient(patient, "update")}
+                        className={`w-full min-w-0 px-1 py-2 rounded-lg text-[11px] font-bold transition shadow-2xs flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+                          access.canEdit
+                            ? "bg-blue-600 hover:bg-blue-700 text-white"
+                            : "bg-slate-200 hover:bg-slate-300 text-slate-500 border border-slate-300"
+                        }`}
+                      >
+                        {access.canEdit ? <Activity size={12} className="shrink-0" /> : <Lock size={11} className="shrink-0" />}
                         <span>Update</span>
                       </button>
-                      {/* Delete Button Mobile (Hanya tampil untuk username admin & widodo) */}
-                      {canDelete && (
-                        <button
-                          id={`btn-delete-patient-mob-${patient.id_kasus}`}
-                          type="button"
-                          onClick={() => setSelectedPatientForDelete(patient)}
-                          className="p-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition cursor-pointer"
-                          title="Hapus data pemantauan"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </>
         )}
@@ -1036,7 +1485,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         patient={selectedPatientForUpdate}
         currentUser={currentUser}
         onPatientUpdated={handlePatientUpdated}
-        onOpenFullFormEdit={onEditFullFormCase}
+        onOpenFullFormEdit={(p) => requestEditPatient(p, "form")}
         webAppUrl={webAppUrl}
       />
 
@@ -1046,8 +1495,8 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         onClose={() => setSelectedPatientForDetail(null)}
         patient={currentDetailPatient}
         currentUser={currentUser}
-        onOpenUpdateModal={(p) => setSelectedPatientForUpdate(p)}
-        onOpenFullFormEdit={onEditFullFormCase}
+        onOpenUpdateModal={(p) => requestEditPatient(p, "update")}
+        onOpenFullFormEdit={(p) => requestEditPatient(p, "form")}
         onPrintPatientCase={onPrintPatientCase}
       />
 
@@ -1059,6 +1508,121 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         currentUser={currentUser}
         onConfirmDelete={handleDeleteConfirmed}
       />
+
+      {/* Modal Terkunci / Di Luar Domisili */}
+      {lockedModalInfo && (
+        <div
+          id="locked-correction-modal"
+          className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs animate-in fade-in"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLockedModalInfo(null);
+          }}
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 text-center space-y-4 animate-in zoom-in-95">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center mx-auto border border-slate-200">
+              <Lock size={24} />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-slate-900">
+                {lockedModalInfo.access.blockReason === "expired"
+                  ? "Data Pasien Terkunci"
+                  : "Akses Wilayah Dibatasi"}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {lockedModalInfo.access.blockReason === "expired"
+                  ? "Masa koreksi 7 hari setelah selesai observasi sudah berakhir. Hubungi Admin/Koordinator untuk membuka kunci data pasien ini."
+                  : `Pasien ini berdomisili di Kel. ${lockedModalInfo.access.domisiliKelurahan || "-"}. Anda hanya dapat mengedit data pasien sesuai wilayah tugas Anda (Kel. ${currentUser.kelurahan}).`}
+              </p>
+              {lockedModalInfo.access.blockReason === "expired" && lockedModalInfo.access.effectiveDeadlineYmd && (
+                <p className="text-[11px] font-semibold text-slate-500">
+                  Batas koreksi berakhir: {formatShortIndoDate(lockedModalInfo.access.effectiveDeadlineYmd)} pukul 23.59 WIB
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+              {lockedModalInfo.access.blockReason === "expired" && (
+                <a
+                  id="btn-request-unlock-wa"
+                  href={buildUnlockRequestWhatsAppUrl(
+                    lockedModalInfo.patient,
+                    currentUser,
+                    lockedModalInfo.access.incidentYmd
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs"
+                >
+                  <MessageCircle size={15} className="shrink-0" />
+                  <span>Minta Buka Kunci</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setLockedModalInfo(null)}
+                className={`${lockedModalInfo.access.blockReason === "expired" ? "sm:w-28" : "w-full"} py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer`}
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Koreksi Pasien Selesai Observasi */}
+      {confirmCorrectionInfo && (
+        <div
+          id="confirm-correction-modal"
+          className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs animate-in fade-in"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmCorrectionInfo(null);
+          }}
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 text-center space-y-4 animate-in zoom-in-95">
+            <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto border border-amber-200">
+              <AlertTriangle size={24} />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-slate-900">
+                Konfirmasi Koreksi Data
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {confirmCorrectionInfo.access.isIncidentDateMissing
+                  ? "Pasien ini sudah berstatus Selesai Observasi, namun Tanggal Kejadian belum diisi. Lanjutkan untuk melengkapi data?"
+                  : confirmCorrectionInfo.access.isExpired && confirmCorrectionInfo.access.isAdmin
+                  ? `Observasi sudah selesai pada ${formatShortIndoDate(confirmCorrectionInfo.access.completionYmd)} dan masa koreksi berakhir pada ${formatShortIndoDate(confirmCorrectionInfo.access.effectiveDeadlineYmd)}. Anda mengoreksi data sebagai Admin/Koordinator. Lanjutkan?`
+                  : `Observasi sudah selesai pada ${formatShortIndoDate(confirmCorrectionInfo.access.completionYmd)}. Anda mengoreksi data dalam masa koreksi sampai ${formatShortIndoDate(confirmCorrectionInfo.access.effectiveDeadlineYmd)}. Lanjutkan?`}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmCorrectionInfo(null)}
+                className="flex-1 py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                id="btn-proceed-correction"
+                type="button"
+                onClick={() => {
+                  const { patient, target } = confirmCorrectionInfo;
+                  setConfirmCorrectionInfo(null);
+                  if (target === "update") {
+                    setSelectedPatientForUpdate(patient);
+                  } else {
+                    onEditFullFormCase(patient);
+                  }
+                }}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+              >
+                Lanjutkan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Logout Confirmation Modal */}
       {showLogoutConfirm && (

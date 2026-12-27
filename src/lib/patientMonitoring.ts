@@ -25,6 +25,18 @@ import {
 } from "./googleSheets";
 import { getOfflineQueue, addToOfflineQueue, isAppOnline } from "./offlineSyncService";
 import { getWebAppUrl } from "./config";
+import {
+  addDaysToYmd,
+  applyCorrectionMetadata,
+  diffDaysYmd,
+  extractCorrectionMetadata,
+  getPatientIncidentDateYmd,
+  getTodayWibYmd,
+  OBSERVATION_DAYS,
+  parseRawDateToYmd,
+  STATUS_SELESAI_OBSERVASI,
+  stripCorrectionMetadataTags
+} from "./correctionWindow";
 
 export const STORAGE_KEY_PATIENTS = "ghpr_patient_monitoring_data_v2";
 export const STORAGE_KEY_ACTIVE_USER = "ghpr_active_user_access_profile_v2";
@@ -184,57 +196,26 @@ export function normalizeDateToIso(inputDate: any, fallbackDaysOffset = 0): stri
 }
 
 /**
- * Menghitung hari observasi hewan (1-14 hari) secara akurat dan dinamis
- * berdasarkan selisih tanggal kejadian/mulai observasi dengan hari ini, riwayat log, atau status pemantauan.
+ * Menghitung hari observasi hewan (0-14 hari) secara konsisten dengan rumus
+ * Tanggal Kejadian + 14 hari (zona waktu WIB).
+ * - Jika status sudah "Selesai Observasi (14 Hari)", selalu 14.
+ * - Jika Tanggal Kejadian kosong, mengembalikan 0 (tidak mengarang tanggal).
  */
 export function calculateObservationDay(patient?: PatientMonitoringItem | null): number {
-  if (!patient) return 1;
+  if (!patient) return 0;
 
-  if (patient.statusPemantauan === "Selesai Observasi (14 Hari)") {
-    return 14;
+  if (patient.statusPemantauan === STATUS_SELESAI_OBSERVASI) {
+    return OBSERVATION_DAYS;
   }
 
-  // 1. Jika ada nilai eksplisit hariObservasiKe yang telah diinput/disinkronkan
-  const explicitDay = Number(patient.hariObservasiKe);
-  if (!isNaN(explicitDay) && explicitDay > 0) {
-    return Math.min(14, Math.max(1, explicitDay));
+  const incidentYmd = getPatientIncidentDateYmd(patient);
+  if (!incidentYmd) {
+    return 0;
   }
 
-  // 2. Jika ada riwayat log catatan, gunakan hari ke tertinggi dari log
-  let maxLogDay = 0;
-  if (Array.isArray(patient.riwayatLog) && patient.riwayatLog.length > 0) {
-    for (const log of patient.riwayatLog) {
-      const h = Number(log.hariKe);
-      if (!isNaN(h) && h > maxLogDay) {
-        maxLogDay = h;
-      }
-    }
-  }
-  if (maxLogDay > 0) {
-    return Math.min(14, Math.max(1, maxLogDay));
-  }
-
-  // 3. Fallback: Hitung selisih hari kalender dari tanggal kejadian / mulai observasi
-  let elapsedDays = 1;
-  const rawDateStr = patient.waktuKejadian || patient.tglMulaiObservasi;
-  if (rawDateStr) {
-    const cleanDate = normalizeDateToIso(rawDateStr);
-    const dateMatch = cleanDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (dateMatch) {
-      const y = parseInt(dateMatch[1], 10);
-      const m = parseInt(dateMatch[2], 10);
-      const d = parseInt(dateMatch[3], 10);
-      const startMs = new Date(y, m - 1, d).getTime();
-      const now = new Date();
-      const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-      const diff = Math.floor((todayMs - startMs) / (1000 * 60 * 60 * 24)) + 1;
-      if (diff > 0) {
-        elapsedDays = diff;
-      }
-    }
-  }
-
-  return Math.min(14, Math.max(1, elapsedDays));
+  const todayYmd = getTodayWibYmd();
+  const elapsedDays = diffDaysYmd(incidentYmd, todayYmd);
+  return Math.min(OBSERVATION_DAYS, Math.max(0, elapsedDays));
 }
 
 /**
@@ -359,7 +340,7 @@ export function parseCatatanHarianString(
   defaultNip: string = "-"
 ): MonitoringDailyLog[] {
   if (!rawText || typeof rawText !== "string") return [];
-  const cleanRaw = rawText.trim();
+  const cleanRaw = stripCorrectionMetadataTags(rawText);
   if (cleanRaw === "" || cleanRaw === "-" || cleanRaw === "null" || cleanRaw === "undefined") return [];
 
   // Helper normalisasi tanggal Indonesia (DD-MM-YYYY atau DD/MM/YYYY atau YYYY-MM-DD) ke YYYY-MM-DD
@@ -583,149 +564,26 @@ export const KELURAHAN_LIST: KelurahanWilayah[] = [
   "Rembang"
 ];
 
-// Profil Pengguna berdasarkan Hak Akses Kelurahan dengan Akun Login Resmi Terenkripsi
-export const PREDEFINED_USER_PROFILES: UserAccessProfile[] = [
-  {
-    id: "user-koordinator",
-    nama: "dr. Triana Sulistyaningsih",
-    nip: "197805122005012003",
-    role: "Koordinator Surveilans Rabies Puskesmas",
-    kelurahan: "Semua",
-    jabatan: "Dokter Penanggung Jawab Surveilans Zoonosis",
-    username: "admin",
-    password: hashPassword("password123", "admin"),
-    email: "surveilans.sananwetan@gmail.com",
-    canCreate: true,
-    canUpdate: true,
-    canDelete: true,
-    isKoordinator: true
-  },
-  {
-    id: "user-widodo",
-    nama: "Widodo Suprianto A.Md.Kep",
-    nip: "197606252009011007",
-    role: "Petugas Surveilans Utama / Penanggung Jawab Form",
-    kelurahan: "Semua",
-    jabatan: "Perawat Koordinator Surveilans Epidemiologi",
-    username: "widodo",
-    password: hashPassword("password123", "widodo"),
-    email: "widodotopkm@gmail.com",
-    canCreate: true,
-    canUpdate: true,
-    canDelete: true,
-    isKoordinator: true
-  },
-  {
-    id: "user-sananwetan",
-    nama: "Ahmad Syaifudin, A.Md.Kep",
-    nip: "198803152011011002",
-    role: "Petugas Wilayah Kel. Sananwetan",
-    kelurahan: "Sananwetan",
-    jabatan: "Perawat Penanggung Jawab Wilayah Sananwetan",
-    username: "sananwetan",
-    password: hashPassword("password123", "sananwetan"),
-    email: "ahmad.pkm@gmail.com",
-    canCreate: true,
-    canUpdate: true,
-    canDelete: false,
-    isKoordinator: false
-  },
-  {
-    id: "user-gedog",
-    nama: "Rina Marlina, S.Tr.Keb",
-    nip: "199004222015032004",
-    role: "Petugas Wilayah Kel. Gedog",
-    kelurahan: "Gedog",
-    jabatan: "Bidan Penanggung Jawab Wilayah Gedog",
-    username: "gedog",
-    password: hashPassword("password123", "gedog"),
-    email: "rina.gedog@gmail.com",
-    canCreate: true,
-    canUpdate: true,
-    canDelete: false,
-    isKoordinator: false
-  },
-  {
-    id: "user-bendogerit",
-    nama: "Widodo, S.Kep., Ns.",
-    nip: "198501012010011001",
-    role: "Petugas Wilayah Kel. Bendogerit",
-    kelurahan: "Bendogerit",
-    jabatan: "Perawat Penanggung Jawab Wilayah Bendogerit",
-    username: "bendogerit",
-    password: hashPassword("password123", "bendogerit"),
-    email: "widodo.bendogerit@gmail.com",
-    canCreate: true,
-    canUpdate: true,
-    canDelete: false,
-    isKoordinator: false
-  },
-  {
-    id: "user-karangtengah",
-    nama: "Bambang Sugiharto, S.Kep",
-    nip: "198711092014021001",
-    role: "Petugas Wilayah Kel. Karangtengah",
-    kelurahan: "Karangtengah",
-    jabatan: "Perawat Surveilans Kel. Karangtengah",
-    username: "karangtengah",
-    password: hashPassword("password123", "karangtengah"),
-    email: "bambang.karangtengah@gmail.com",
-    canCreate: true,
-    canUpdate: true,
-    canDelete: false,
-    isKoordinator: false
-  },
-  {
-    id: "user-klampok",
-    nama: "Dewi Lestari, A.Md.Kep",
-    nip: "199208142019032008",
-    role: "Petugas Wilayah Kel. Klampok",
-    kelurahan: "Klampok",
-    jabatan: "Perawat Poskeskel Kel. Klampok",
-    username: "klampok",
-    password: hashPassword("password123", "klampok"),
-    email: "dewi.klampok@gmail.com",
-    canCreate: true,
-    canUpdate: true,
-    canDelete: false,
-    isKoordinator: false
-  },
-  {
-    id: "user-plosokerep",
-    nama: "Siti Maimunah, S.Kep",
-    nip: "198906202016022003",
-    role: "Petugas Wilayah Kel. Plosokerep",
-    kelurahan: "Plosokerep",
-    jabatan: "Perawat PJ Wilayah Kel. Plosokerep",
-    username: "plosokerep",
-    password: hashPassword("password123", "plosokerep"),
-    email: "siti.plosokerep@gmail.com",
-    canCreate: true,
-    canUpdate: true,
-    canDelete: false,
-    isKoordinator: false
-  },
-  {
-    id: "user-rembang",
-    nama: "Hadi Purnomo, A.Md.Kep",
-    nip: "199102282018011003",
-    role: "Petugas Wilayah Kel. Rembang",
-    kelurahan: "Rembang",
-    jabatan: "Petugas Surveilans Lapangan Kel. Rembang",
-    username: "rembang",
-    password: hashPassword("password123", "rembang"),
-    email: "hadi.rembang@gmail.com",
-    canCreate: true,
-    canUpdate: true,
-    canDelete: false,
-    isKoordinator: false
-  }
-];
+// Daftar akun petugas TIDAK disimpan di frontend / repo GitHub.
+// Seluruh verifikasi username, hash password, dan pembuatan token sesi dilakukan di Google Apps Script (sheet 'Data_Petugas').
+export const PREDEFINED_USER_PROFILES: UserAccessProfile[] = [];
 
-// Helper pengecekan otoritas hapus form pemantauan (HANYA untuk username admin)
+// Helper pengecekan otoritas hapus kasus pemantauan (Admin / Koordinator)
 export function canUserDeleteCases(user?: UserAccessProfile | null): boolean {
-  if (!user || !user.username) return false;
-  return user.username.toLowerCase().trim() === "admin";
+  if (!user) return false;
+  const u = (user.username || "").toLowerCase().trim();
+  return u === "admin" || Boolean(user.isKoordinator) || user.kelurahan === "Semua";
+}
+
+// Helper filter data valid untuk kartu statistik, badge, dan infografis publik
+// (Mengecualikan record tanpa nama atau dengan kode kasus diawali TEST)
+export function isValidStatsRecord(patient?: PatientMonitoringItem | null): boolean {
+  if (!patient) return false;
+  const idUpper = (patient.id_kasus || "").trim().toUpperCase();
+  if (idUpper.startsWith("TEST")) return false;
+  const namaTrim = (patient.namaKorban || "").trim().toLowerCase();
+  if (!namaTrim || namaTrim === "-" || namaTrim === "tanpa nama") return false;
+  return true;
 }
 
 // Seed Data Pemantauan Pasien Awal (Kosong agar 100% mengikuti data riil dari Google Spreadsheet)
@@ -744,9 +602,14 @@ const DUMMY_DEMO_CASE_IDS = new Set([
 
 export const STORAGE_KEY_OFFICER_PROFILES = "ghpr_officer_user_profiles_v2";
 export const STORAGE_KEY_LAST_ACTIVITY = "ghpr_last_user_activity_ts_v1";
+export const STORAGE_KEY_SESSION_TOKEN = "ghpr_auth_token_v1";
+export const STORAGE_KEY_SESSION_EXPIRES = "ghpr_auth_expires_v1";
+export const STORAGE_KEY_REMEMBER_ME = "ghpr_auth_remember_v1";
 
-// Batas Waktu Tidak Aktif Sesi: 1 Jam (60 menit = 3.600.000 ms)
+// Batas Waktu Tidak Aktif Sesi Tanpa "Ingat saya": 1 Jam (60 menit = 3.600.000 ms)
 export const INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
+// Masa berlaku sesi dengan "Ingat saya di perangkat ini": 7 Hari
+export const SESSION_REMEMBER_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Catat waktu aktivitas pengguna terkini
 export function recordUserActivity(): void {
@@ -782,36 +645,91 @@ export function getLastUserActivityTimestamp(): number {
   return 0;
 }
 
-// Periksa apakah sesi telah kedaluwarsa karena tidak aktif selama lebih dari 1 jam
+// Ambil token sesi aktif (prioritaskan sessionStorage lalu localStorage jika Ingat saya aktif dan belum kedaluwarsa)
+export function getSessionToken(): string | null {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const sToken = sessionStorage.getItem(STORAGE_KEY_SESSION_TOKEN);
+      if (sToken && sToken.trim() !== "") return sToken.trim();
+    }
+    if (typeof localStorage !== "undefined") {
+      const expRaw = localStorage.getItem(STORAGE_KEY_SESSION_EXPIRES);
+      const exp = expRaw ? Number(expRaw) : 0;
+      if (exp > 0 && Date.now() > exp) {
+        logoutPetugas();
+        return null;
+      }
+      const lToken = localStorage.getItem(STORAGE_KEY_SESSION_TOKEN);
+      if (lToken && lToken.trim() !== "") return lToken.trim();
+    }
+  } catch (e) {}
+  return null;
+}
+
+export function isRememberMeSession(): boolean {
+  try {
+    if (typeof localStorage !== "undefined") {
+      return localStorage.getItem(STORAGE_KEY_REMEMBER_ME) === "true";
+    }
+  } catch (e) {}
+  return false;
+}
+
+// Periksa apakah sesi telah kedaluwarsa
 export function isSessionExpired(): boolean {
   try {
-    const active = typeof sessionStorage !== "undefined"
-      ? sessionStorage.getItem(STORAGE_KEY_ACTIVE_USER)
-      : null;
-    if (!active || active === "null" || active === "guest" || active === "") return true;
-    const lastActive = getLastUserActivityTimestamp();
-    if (lastActive <= 0) return false; // Sesi baru yang belum ada rekam jejak timeout
-    const elapsed = Date.now() - lastActive;
-    return elapsed >= INACTIVITY_TIMEOUT_MS;
+    const sessUser =
+      typeof sessionStorage !== "undefined"
+        ? sessionStorage.getItem(STORAGE_KEY_ACTIVE_USER)
+        : null;
+    const hasSess = Boolean(sessUser && sessUser !== "null" && sessUser !== "guest" && sessUser !== "");
+
+    if (hasSess) {
+      const expRaw =
+        typeof sessionStorage !== "undefined"
+          ? sessionStorage.getItem(STORAGE_KEY_SESSION_EXPIRES)
+          : null;
+      if (expRaw && Number(expRaw) > 0 && Date.now() >= Number(expRaw)) {
+        return true;
+      }
+      // Jika tidak mencentang "Ingat saya", tetap periksa timeout inaktivitas 1 jam
+      const lastActive = getLastUserActivityTimestamp();
+      if (lastActive <= 0) return false;
+      return Date.now() - lastActive >= INACTIVITY_TIMEOUT_MS;
+    }
+
+    // Jika tab baru dibuka & "Ingat saya" dicentang, periksa masa berlaku 7 hari di localStorage
+    if (typeof localStorage !== "undefined") {
+      const rem = localStorage.getItem(STORAGE_KEY_REMEMBER_ME) === "true";
+      const localUser = localStorage.getItem(STORAGE_KEY_ACTIVE_USER);
+      const hasLocal = Boolean(localUser && localUser !== "null" && localUser !== "guest" && localUser !== "");
+      if (rem && hasLocal) {
+        const expRaw = localStorage.getItem(STORAGE_KEY_SESSION_EXPIRES);
+        const exp = expRaw ? Number(expRaw) : 0;
+        if (!exp || Date.now() >= exp) return true;
+        return false;
+      }
+    }
+
+    return true;
   } catch (e) {
-    return false;
+    return true;
   }
 }
 
 // Helper Mengambil Daftar Akun Petugas yang Dikelola Admin
 export function getOfficerProfiles(): UserAccessProfile[] {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY_OFFICER_PROFILES);
+    const saved =
+      localStorage.getItem(STORAGE_KEY_OFFICER_PROFILES) ||
+      localStorage.getItem("petugas");
     if (saved) {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed) && parsed.length > 0) {
         // Validasi dan perbaiki jika ada akun yang kehilangan password/hash
         const healedProfiles = parsed.map((p, idx) => {
           const cleanUser = (p.username || p.nip || `petugas_${idx + 1}`).trim().toLowerCase();
-          let securedPass = p.password;
-          if (!securedPass || typeof securedPass !== "string" || securedPass.trim() === "") {
-            securedPass = hashPassword("password123", cleanUser);
-          }
+          const securedPass = typeof p.password === "string" ? p.password : "";
           return {
             id: p.id || `user-${idx + 1}`,
             nama: p.nama || "Petugas Puskesmas",
@@ -853,8 +771,6 @@ export function saveOfficerProfiles(profiles: UserAccessProfile[], shouldPushToR
       // Jika belum di-hash (panjang != 64 karakter hex sha256), lakukan hashing
       if (securedPass && (securedPass.length !== 64 || !/^[0-9a-f]{64}$/i.test(securedPass))) {
         securedPass = hashPassword(securedPass, p.username);
-      } else if (!securedPass) {
-        securedPass = hashPassword("password123", p.username);
       }
       return {
         ...p,
@@ -969,10 +885,8 @@ export async function syncOfficerProfilesFromGoogleSheets(
           const jabatan = String(r.jabatan || r.Jabatan || r["Jabatan"] || existing?.jabatan || "Petugas Surveilans").trim();
           const email = String(r.email || r.Email || r["Email"] || existing?.email || `${u}@puskesmas.sananwetan.go.id`).trim();
 
-          let password = r.password || r.Password || r["Password (SHA-256)"] || r.kata_sandi || existing?.password;
-          if (!password || String(password).trim() === "") {
-            password = hashPassword("password123", u);
-          } else if (typeof password === "string" && (password.length !== 64 || !/^[0-9a-f]{64}$/i.test(password))) {
+          let password = r.password || r.Password || r["Password (SHA-256)"] || r.kata_sandi || existing?.password || "";
+          if (typeof password === "string" && password.trim() !== "" && (password.length !== 64 || !/^[0-9a-f]{64}$/i.test(password))) {
             password = hashPassword(password.trim(), u);
           }
 
@@ -1059,155 +973,202 @@ export function resetOfficerProfilesToDefault(): UserAccessProfile[] {
   return PREDEFINED_USER_PROFILES;
 }
 
-// Helper Mengambil Profil Pengguna Aktif / Sesi Login (null jika belum login atau jika tidak aktif > 1 jam)
+// Helper Mengambil Profil Pengguna Aktif / Sesi Login (null jika belum login atau sesi kedaluwarsa)
 export function getActiveUserProfile(): UserAccessProfile | null {
   try {
     if (isSessionExpired()) {
       logoutPetugas();
       return null;
     }
-    // Prioritaskan sesi aktif dari sessionStorage (tab browser aktif)
-    const saved = typeof sessionStorage !== "undefined"
-      ? sessionStorage.getItem(STORAGE_KEY_ACTIVE_USER)
-      : null;
 
-    if (saved) {
-      if (saved === "null" || saved === "guest" || saved === "") return null;
+    const readFrom = (store: Storage | undefined): UserAccessProfile | null => {
+      if (!store) return null;
+      const saved = store.getItem(STORAGE_KEY_ACTIVE_USER);
+      if (!saved || saved === "null" || saved === "guest" || saved === "") return null;
       const parsed = JSON.parse(saved);
       if (parsed && (parsed.id || parsed.username)) {
-        // Cocokkan dengan akun terbaru (misal hak akses baru saja diubah oleh admin)
-        const allProfiles = getOfficerProfiles();
-        const currentUpdated = allProfiles.find((p) => p.id === parsed.id || (p.username && p.username.toLowerCase() === parsed.username?.toLowerCase()));
-        if (currentUpdated) {
-          const { password, ...safeOfficer } = currentUpdated;
-          return safeOfficer as UserAccessProfile;
-        }
         const { password, ...safeParsed } = parsed;
         return safeParsed as UserAccessProfile;
       }
+      return null;
+    };
+
+    // 1. Cek sessionStorage (sesi tab aktif)
+    const fromSession = typeof sessionStorage !== "undefined" ? readFrom(sessionStorage) : null;
+    if (fromSession) return fromSession;
+
+    // 2. Cek localStorage (sesi "Ingat saya" 7 hari)
+    if (typeof localStorage !== "undefined" && localStorage.getItem(STORAGE_KEY_REMEMBER_ME) === "true") {
+      const expRaw = localStorage.getItem(STORAGE_KEY_SESSION_EXPIRES);
+      const exp = expRaw ? Number(expRaw) : 0;
+      if (exp > Date.now()) {
+        return readFrom(localStorage);
+      }
+      logoutPetugas();
     }
   } catch (e) {
     console.warn("Gagal membaca active user profile:", e);
   }
-  return null; // Tampilan awal selalu halaman login jika belum ada sesi aktif
+  return null;
 }
 
-// Simpan sesi aktif TANPA menyertakan field password agar tidak bisa diinspeksi di localStorage
-export function saveActiveUserProfile(profile: UserAccessProfile | null): void {
+// Simpan sesi autentikasi TANPA password/hash.
+// - rememberMe = true  -> simpan di localStorage selama 7 hari
+// - rememberMe = false -> simpan di sessionStorage saja (hilang saat tab/browser ditutup)
+export function saveAuthSession(
+  profile: UserAccessProfile,
+  token: string,
+  rememberMe: boolean,
+  expiresAt?: number
+): void {
   try {
-    if (profile) {
-      // Hapus kata sandi dari session storage untuk keamanan maksimal
-      const { password, ...sanitizedProfile } = profile;
-      if (typeof sessionStorage !== "undefined") {
-        sessionStorage.setItem(STORAGE_KEY_ACTIVE_USER, JSON.stringify(sanitizedProfile));
-      }
-      if (typeof localStorage !== "undefined") {
-        localStorage.removeItem(STORAGE_KEY_ACTIVE_USER);
-      }
-      recordUserActivity();
-    } else {
-      if (typeof sessionStorage !== "undefined") {
-        sessionStorage.removeItem(STORAGE_KEY_ACTIVE_USER);
-        sessionStorage.setItem(STORAGE_KEY_ACTIVE_USER, "null");
-      }
-      if (typeof localStorage !== "undefined") {
-        localStorage.removeItem(STORAGE_KEY_ACTIVE_USER);
-        localStorage.setItem(STORAGE_KEY_ACTIVE_USER, "null");
-        localStorage.removeItem(STORAGE_KEY_LAST_ACTIVITY);
-      }
+    const { password, ...sanitizedRaw } = profile;
+    const sanitizedProfile: UserAccessProfile = {
+      id: sanitizedRaw.id || `user-${(sanitizedRaw.username || "petugas").toLowerCase()}`,
+      nama: sanitizedRaw.nama || "Petugas Surveilans",
+      nip: sanitizedRaw.nip || "-",
+      role: sanitizedRaw.role || "Petugas Wilayah",
+      kelurahan: sanitizedRaw.kelurahan || "Sananwetan",
+      jabatan: sanitizedRaw.jabatan || sanitizedRaw.role || "Petugas Surveilans",
+      username: (sanitizedRaw.username || "").trim().toLowerCase(),
+      email: sanitizedRaw.email,
+      canCreate: sanitizedRaw.canCreate ?? true,
+      canUpdate: sanitizedRaw.canUpdate ?? true,
+      canDelete: sanitizedRaw.canDelete ?? (sanitizedRaw.username || "").toLowerCase() === "admin",
+      isKoordinator: Boolean(
+        sanitizedRaw.isKoordinator ||
+        sanitizedRaw.kelurahan === "Semua" ||
+        (sanitizedRaw.username || "").toLowerCase() === "admin"
+      )
+    };
+
+    const resolvedExpiry =
+      typeof expiresAt === "number" && expiresAt > Date.now()
+        ? expiresAt
+        : Date.now() + (rememberMe ? SESSION_REMEMBER_MS : INACTIVITY_TIMEOUT_MS);
+
+    // Bersihkan penyimpanan sebelumnya terlebih dahulu
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem(STORAGE_KEY_ACTIVE_USER);
+      sessionStorage.removeItem(STORAGE_KEY_SESSION_TOKEN);
+      sessionStorage.removeItem(STORAGE_KEY_SESSION_EXPIRES);
     }
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(STORAGE_KEY_ACTIVE_USER);
+      localStorage.removeItem(STORAGE_KEY_SESSION_TOKEN);
+      localStorage.removeItem(STORAGE_KEY_SESSION_EXPIRES);
+      localStorage.removeItem(STORAGE_KEY_REMEMBER_ME);
+    }
+
+    const targetStore = rememberMe
+      ? (typeof localStorage !== "undefined" ? localStorage : null)
+      : (typeof sessionStorage !== "undefined" ? sessionStorage : null);
+
+    if (targetStore) {
+      targetStore.setItem(STORAGE_KEY_ACTIVE_USER, JSON.stringify(sanitizedProfile));
+      targetStore.setItem(STORAGE_KEY_SESSION_TOKEN, token);
+      targetStore.setItem(STORAGE_KEY_SESSION_EXPIRES, String(resolvedExpiry));
+    }
+
+    if (rememberMe && typeof localStorage !== "undefined") {
+      localStorage.setItem(STORAGE_KEY_REMEMBER_ME, "true");
+    }
+
+    recordUserActivity();
   } catch (e) {
-    console.warn("Gagal menyimpan active user profile:", e);
+    console.warn("Gagal menyimpan sesi login:", e);
   }
 }
 
-// Fungsi Autentikasi Login Resmi Petugas (Kriptografis SHA-256 + Salt)
+// Pertahankan kompatibilitas signature lama TANPA menyimpan password & TANPA menghapus rememberMe bila sesi sudah ada
+export function saveActiveUserProfile(profile: UserAccessProfile | null): void {
+  if (!profile) {
+    logoutPetugas();
+    return;
+  }
+  const existingToken = getSessionToken() || "";
+  const remember = isRememberMeSession();
+  let existingExp: number | undefined;
+  try {
+    const store = remember ? localStorage : sessionStorage;
+    const rawExp = store?.getItem(STORAGE_KEY_SESSION_EXPIRES);
+    if (rawExp && Number(rawExp) > Date.now()) {
+      existingExp = Number(rawExp);
+    }
+  } catch (e) {}
+  saveAuthSession(profile, existingToken, remember, existingExp);
+}
+
+// Autentikasi Login Lokal terhadap daftar akun petugas (localStorage & hasil sinkron sheet Data_Petugas)
 export function authenticatePetugas(
   usernameOrNip: string,
   passwordInput: string
 ): { success: boolean; user?: UserAccessProfile; message?: string } {
-  const rawInput = (usernameOrNip || "").trim();
-  const cleanInput = rawInput.toLowerCase();
-  const cleanPass = (passwordInput || "").trim();
+  const cleanIdentifier = (usernameOrNip || "").trim().toLowerCase();
+  const rawPassword = passwordInput || "";
 
-  if (!cleanInput) {
-    return { success: false, message: "Mohon masukkan Username, NIP, atau Email Petugas." };
+  if (!cleanIdentifier) {
+    return {
+      success: false,
+      message: "Silakan masukkan Username petugas."
+    };
+  }
+  if (!rawPassword) {
+    return {
+      success: false,
+      message: "Silakan masukkan kata sandi."
+    };
   }
 
-  if (!cleanPass) {
-    return { success: false, message: "Kata sandi / Password wajib diisi." };
-  }
-
-  const allProfiles = getOfficerProfiles();
-
-  // Cari user berdasarkan username, nip, atau email resmi
-  let matchedUser = allProfiles.find((p) => {
-    const userMatch = p.username && p.username.toLowerCase() === cleanInput;
-    const nipDigits = (p.nip || "").replace(/\D/g, "");
-    const inputDigits = cleanInput.replace(/\D/g, "");
-    const nipMatch = inputDigits.length >= 6 && nipDigits === inputDigits;
-    const emailMatch = p.email && p.email.toLowerCase() === cleanInput;
-    return userMatch || nipMatch || emailMatch;
+  const profiles = getOfficerProfiles();
+  const matched = profiles.find((p) => {
+    const u = (p.username || "").trim().toLowerCase();
+    const nip = (p.nip || "").trim().toLowerCase();
+    return (u && u === cleanIdentifier) || (nip && nip !== "-" && nip === cleanIdentifier);
   });
 
-  // Fallback ke daftar akun bawaan jika belum ada di database lokal
-  if (!matchedUser) {
-    matchedUser = PREDEFINED_USER_PROFILES.find((p) => {
-      const userMatch = p.username && p.username.toLowerCase() === cleanInput;
-      const nipDigits = (p.nip || "").replace(/\D/g, "");
-      const inputDigits = cleanInput.replace(/\D/g, "");
-      const nipMatch = inputDigits.length >= 6 && nipDigits === inputDigits;
-      const emailMatch = p.email && p.email.toLowerCase() === cleanInput;
-      return userMatch || nipMatch || emailMatch;
-    });
-  }
-
-  if (!matchedUser) {
+  if (!matched || !matched.password) {
     return {
       success: false,
-      message: "Username atau password yang Anda ketikkan salah."
+      message: "Username atau kata sandi salah. Periksa kembali, perhatikan huruf besar/kecil pada kata sandi."
     };
   }
 
-  const cleanUsername = matchedUser.username || matchedUser.nip || "petugas";
-  
-  // Verifikasi Kriptografis Password (SHA-256 Salted Hash)
-  let isMatch = verifyPassword(cleanPass, matchedUser.password || "", cleanUsername);
-
-  // Fallback darurat hanya jika data password di storage benar-benar kosong/hilang
-  if (!isMatch && (!matchedUser.password || matchedUser.password.trim() === "")) {
-    const standardPasswords = [
-      "password123",
-      "admin123",
-      "123456",
-      cleanUsername.toLowerCase(),
-      "puskesmas123"
-    ];
-    if (standardPasswords.includes(cleanPass.toLowerCase())) {
-      isMatch = true;
-      matchedUser.password = hashPassword(cleanPass, cleanUsername);
-      try {
-        saveOfficerProfiles(allProfiles);
-      } catch (e) {}
-    }
-  }
-
-  if (!isMatch) {
+  const saltUsername = (matched.username || cleanIdentifier).trim().toLowerCase();
+  const isValid = verifyPassword(rawPassword, matched.password, saltUsername);
+  if (!isValid) {
     return {
       success: false,
-      message: "Username atau password yang Anda ketikkan salah."
+      message: "Username atau kata sandi salah. Periksa kembali, perhatikan huruf besar/kecil pada kata sandi."
     };
   }
 
-  // Simpan sesi login tanpa mengekspos hash kata sandi di state aktif
-  const { password, ...safeUser } = matchedUser;
-  saveActiveUserProfile(safeUser as UserAccessProfile);
-  return { success: true, user: safeUser as UserAccessProfile };
+  const { password: _ignoredPassword, ...safeUser } = matched;
+  return {
+    success: true,
+    user: safeUser as UserAccessProfile
+  };
 }
 
-// Fungsi Logout
+// Fungsi Logout total: bersihkan seluruh token & sesi dari sessionStorage dan localStorage
 export function logoutPetugas(): void {
-  saveActiveUserProfile(null);
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem(STORAGE_KEY_ACTIVE_USER);
+      sessionStorage.removeItem(STORAGE_KEY_SESSION_TOKEN);
+      sessionStorage.removeItem(STORAGE_KEY_SESSION_EXPIRES);
+      sessionStorage.removeItem(STORAGE_KEY_LAST_ACTIVITY);
+    }
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(STORAGE_KEY_ACTIVE_USER);
+      localStorage.removeItem(STORAGE_KEY_SESSION_TOKEN);
+      localStorage.removeItem(STORAGE_KEY_SESSION_EXPIRES);
+      localStorage.removeItem(STORAGE_KEY_REMEMBER_ME);
+      localStorage.removeItem(STORAGE_KEY_LAST_ACTIVITY);
+    }
+  } catch (e) {
+    console.warn("Gagal membersihkan sesi login:", e);
+  }
 }
 
 // Helper cerdas membaca nilai kolom dari objek baris spreadsheet dengan toleransi variasi penamaan header
@@ -1625,8 +1586,11 @@ export function syncPatientFromFormSubmission(
     existing = list.find((p) => (p.namaKorban || "").trim().toLowerCase() === searchName);
   }
 
-  const tglKejadian = normalizeDateToIso(formData.waktuKejadian);
-  const tglSelesai = normalizeDateToIso(tglKejadian, 14);
+  const parsedIncidentYmd =
+    parseRawDateToYmd(formData.tanggalKejadian) ||
+    parseRawDateToYmd(formData.waktuKejadian);
+  const tglKejadian = parsedIncidentYmd || "";
+  const tglSelesai = parsedIncidentYmd ? addDaysToYmd(parsedIncidentYmd, OBSERVATION_DAYS) : "";
 
   const finalKel = formData.kelurahanCustom && formData.kelurahan.toLowerCase().includes("lainnya")
     ? formData.kelurahanCustom
@@ -1701,9 +1665,12 @@ export function syncPatientFromFormSubmission(
     rekomendasi: formData.rekomendasi || "",
     statusPemantauan: existing?.statusPemantauan || "Dalam Pemantauan (Aktif)",
     statusHewanObservasi: existing?.statusHewanObservasi || "Sehat / Normal (Observasi)",
-    hariObservasiKe: existing?.hariObservasiKe || 1,
-    tglMulaiObservasi: existing?.tglMulaiObservasi || tglKejadian,
-    tglSelesaiObservasi: existing?.tglSelesaiObservasi || tglSelesai,
+    hariObservasiKe:
+      existing?.statusPemantauan === STATUS_SELESAI_OBSERVASI
+        ? OBSERVATION_DAYS
+        : (tglKejadian ? Math.min(OBSERVATION_DAYS, Math.max(0, diffDaysYmd(tglKejadian, getTodayWibYmd()))) : 0),
+    tglMulaiObservasi: tglKejadian,
+    tglSelesaiObservasi: tglSelesai,
     jadwalVAR: existing?.jadwalVAR || {
       dosis0: { tanggal: "", status: "Belum Diberikan", lokasiPemberian: "", keterangan: "" },
       dosis3: { tanggal: "", status: "Belum Diberikan", lokasiPemberian: "", keterangan: "" },
@@ -1715,7 +1682,30 @@ export function syncPatientFromFormSubmission(
       : (Array.isArray(existing?.riwayatLog) && existing.riwayatLog.length > 0
         ? deduplicateAndSortLogs(existing.riwayatLog)
         : []),
-    catatanPerkembanganHarian: existing?.catatanPerkembanganHarian || (existing?.riwayatLog && existing.riwayatLog.length > 0 ? existing.riwayatLog.map((log: any, idx: number) => `[${log.tanggal || `Hari ke-${log.hariKe || idx + 1}`}] ${log.petugasNama ? `(${log.petugasNama})` : ""} Kondisi: ${log.statusLuka || log.kondisiKorban || "-"}, Suhu: ${log.suhuTubuh ? (log.suhuTubuh.includes("°C") ? log.suhuTubuh : `${log.suhuTubuh} °C`) : "-"}, Hewan: ${log.kondisiHewan || "-"}, Tindakan: ${log.tindakanDilakukan || "-"}, Catatan: ${log.catatanKhusus || "-"}`).join("\n\n") : "-"),
+    catatanPerkembanganHarian: (() => {
+      const incomingRaw = formData.catatanPerkembanganHarian;
+      const incomingMeta = extractCorrectionMetadata(incomingRaw);
+      const existingMeta = extractCorrectionMetadata(existing?.catatanPerkembanganHarian);
+      const mergedUnlock =
+        incomingMeta.unlock && (!existingMeta.unlock || incomingMeta.unlock.untilYmd >= existingMeta.unlock.untilYmd)
+          ? incomingMeta.unlock
+          : existingMeta.unlock;
+      const mergedCorr = incomingMeta.lastCorrection || existingMeta.lastCorrection;
+      const baseText =
+        stripCorrectionMetadataTags(existing?.catatanPerkembanganHarian) ||
+        stripCorrectionMetadataTags(incomingRaw) ||
+        (existing?.riwayatLog && existing.riwayatLog.length > 0
+          ? existing.riwayatLog
+              .map((log: any, idx: number) =>
+                `[${log.tanggal || `Hari ke-${log.hariKe || idx + 1}`}] ${log.petugasNama ? `(${log.petugasNama})` : ""} Kondisi: ${log.statusLuka || log.kondisiKorban || "-"}, Suhu: ${log.suhuTubuh ? (log.suhuTubuh.includes("°C") ? log.suhuTubuh : `${log.suhuTubuh} °C`) : "-"}, Hewan: ${log.kondisiHewan || "-"}, Tindakan: ${log.tindakanDilakukan || "-"}, Catatan: ${log.catatanKhusus || "-"}`
+              )
+              .join("\n\n")
+          : "-");
+      return applyCorrectionMetadata(baseText, {
+        unlock: mergedUnlock,
+        lastCorrection: mergedCorr
+      });
+    })(),
     petugasPJ: formData.pelaksanaNama || existing?.petugasPJ || "",
     nipPJ: formData.pelaksanaNIP || existing?.nipPJ || "",
     lastUpdated: new Date().toLocaleString("id-ID"),
@@ -1725,7 +1715,24 @@ export function syncPatientFromFormSubmission(
       kecamatanDomisili: finalKecDomisili,
       kabupatenKotaDomisili: finalKabDomisili,
       provinsiDomisili: finalProvDomisili,
-      catatanPerkembanganHarian: existing?.catatanPerkembanganHarian || ""
+      catatanPerkembanganHarian: (() => {
+        const incomingRaw = formData.catatanPerkembanganHarian;
+        const incomingMeta = extractCorrectionMetadata(incomingRaw);
+        const existingMeta = extractCorrectionMetadata(existing?.catatanPerkembanganHarian);
+        const mergedUnlock =
+          incomingMeta.unlock && (!existingMeta.unlock || incomingMeta.unlock.untilYmd >= existingMeta.unlock.untilYmd)
+            ? incomingMeta.unlock
+            : existingMeta.unlock;
+        const mergedCorr = incomingMeta.lastCorrection || existingMeta.lastCorrection;
+        const baseText =
+          stripCorrectionMetadataTags(existing?.catatanPerkembanganHarian) ||
+          stripCorrectionMetadataTags(incomingRaw) ||
+          "";
+        return applyCorrectionMetadata(baseText, {
+          unlock: mergedUnlock,
+          lastCorrection: mergedCorr
+        });
+      })()
     }
   };
 
@@ -1739,7 +1746,7 @@ export function syncPatientFromFormSubmission(
  */
 export async function syncPatientsFromGoogleSheets(
   webAppUrl?: string
-): Promise<{ success: boolean; total: number; added: number; updated: number; message: string }> {
+): Promise<{ success: boolean; total: number; added: number; updated: number; message: string; networkError?: boolean }> {
   const offlineQueue = getOfflineQueue().filter((q) => q.status === "pending" || q.status === "failed");
   let localAdded = 0;
 
@@ -1749,8 +1756,9 @@ export async function syncPatientsFromGoogleSheets(
 
   let rows: any[] = [];
   let sourceNote = "";
+  let networkError = false;
 
-  // 1. Strategi A: Baca langsung dari Google Spreadsheet via GViz Query / CSV (Langsung, Cepat, Tanpa butuh deploy Web App)
+  // 1. Strategi A: Baca langsung dari Google Spreadsheet via GViz Query / CSV
   try {
     const directRes = await fetchDirectGoogleSheetRows(spreadsheetId, [
       "Data Laporan GHPR",
@@ -1762,12 +1770,15 @@ export async function syncPatientsFromGoogleSheets(
     if (directRes.success && directRes.rows.length > 0) {
       rows = directRes.rows;
       sourceNote = `Google Spreadsheet Tab ${directRes.sheetUsed || "Utama"}`;
+    } else if (!directRes.success) {
+      networkError = true;
     }
   } catch (eDirect) {
+    networkError = true;
     console.warn("Direct sheet read notice:", eDirect);
   }
 
-  // 2. Strategi B: Jika GViz kosong & Web App URL tersedia, ambil via Google Apps Script (action=read)
+  // 2. Strategi B: Fallback membaca melalui GET ?action=read pada Apps Script Web App jika tersedia
   if (rows.length === 0 && cleanUrl) {
     try {
       const fetchUrl = `${cleanUrl}${cleanUrl.includes("?") ? "&" : "?"}action=read&_t=${Date.now()}`;
@@ -1779,12 +1790,16 @@ export async function syncPatientsFromGoogleSheets(
       if (res.ok) {
         const data = await res.json();
         const gasRows = Array.isArray(data) ? data : (data && Array.isArray(data.data) ? data.data : []);
+        networkError = false;
         if (gasRows.length > 0) {
           rows = gasRows;
           sourceNote = "Google Apps Script Web App";
         }
+      } else {
+        networkError = true;
       }
     } catch (eGas) {
+      networkError = true;
       console.warn("Apps Script fetch notice:", eGas);
     }
   }
@@ -2358,6 +2373,21 @@ export async function syncPatientsFromGoogleSheets(
             combinedCatatanText = rawCatatanLog || "-";
           }
 
+          // Pertahankan tag metadata [BUKA_KUNCI|...] dan [KOREKSI_TERAKHIR|...] dari Sheet maupun lokal
+          const sheetMeta = extractCorrectionMetadata(rawCatatanLog);
+          const localMeta = extractCorrectionMetadata(ex.catatanPerkembanganHarian);
+          const finalUnlock =
+            sheetMeta.unlock && (!localMeta.unlock || sheetMeta.unlock.untilYmd >= localMeta.unlock.untilYmd)
+              ? sheetMeta.unlock
+              : localMeta.unlock;
+          const finalCorr = sheetMeta.lastCorrection || localMeta.lastCorrection;
+          if (finalUnlock || finalCorr) {
+            combinedCatatanText = applyCorrectionMetadata(combinedCatatanText, {
+              unlock: finalUnlock,
+              lastCorrection: finalCorr
+            });
+          }
+
           const resolvedHariObs = Math.max(rawHariObs || 0, ex.hariObservasiKe || 0, 1);
 
           // Susun fullData lengkap dari baris spreadsheet agar tampilan PDF 100% mutakhir dengan data spreadsheet
@@ -2451,6 +2481,11 @@ export async function syncPatientsFromGoogleSheets(
             id_kasus: sId,
             waktuKejadian: tglKejadian || ex.waktuKejadian,
             tanggalKejadian: tglKejadian || ex.tanggalKejadian,
+            tglMulaiObservasi: parseRawDateToYmd(tglKejadian || ex.tanggalKejadian || ex.waktuKejadian) || "",
+            tglSelesaiObservasi: (() => {
+              const inc = parseRawDateToYmd(tglKejadian || ex.tanggalKejadian || ex.waktuKejadian);
+              return inc ? addDaysToYmd(inc, OBSERVATION_DAYS) : "";
+            })(),
             jamKejadian: rawJam || ex.jamKejadian || "",
             tanggalBerkunjungFaskes: rawTanggalBerkunjungFaskes || ex.tanggalBerkunjungFaskes || ex.fullData?.tanggalBerkunjungFaskes || "",
             namaFaskes: rawNamaFaskes || rawSumberLaporan || ex.namaFaskes || ex.fullData?.namaFaskes || "Puskesmas Sananwetan",
@@ -2746,7 +2781,10 @@ export async function syncPatientsFromGoogleSheets(
         total: validPatients.length,
         added: localAdded,
         updated: 0,
-        message: `Daftar pemantauan lokal siap (${validPatients.length} kasus).`
+        networkError,
+        message: networkError
+          ? "Tidak dapat terhubung ke server. Periksa internet lalu coba lagi."
+          : `Daftar pemantauan lokal siap (${validPatients.length} kasus).`
       };
     }
   } catch (err: any) {
@@ -2756,9 +2794,8 @@ export async function syncPatientsFromGoogleSheets(
       total: getAllPatients().length,
       added: localAdded,
       updated: 0,
-      message: localAdded > 0
-        ? `Sinkronisasi lokal berhasil (${localAdded} record baru ditambahkan ke pantauan).`
-        : "Daftar pemantauan lokal telah disinkronkan."
+      networkError: true,
+      message: "Tidak dapat terhubung ke server. Periksa internet lalu coba lagi."
     };
   }
 }

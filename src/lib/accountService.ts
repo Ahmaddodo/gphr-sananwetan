@@ -93,8 +93,8 @@ export async function addAccount(account: AccountItem): Promise<AccountItem[]> {
   const currentAccounts = getAccounts();
   const cleanUsername = (account.username || "").trim().toLowerCase();
   
-  // Hash password jika belum terenkripsi
-  let securedPass = account.password || "password123";
+  // Hash password hanya jika diberikan oleh admin (tidak ada password bawaan di kode frontend)
+  let securedPass = account.password || "";
   if (securedPass.length !== 64 || !/^[0-9a-f]{64}$/i.test(securedPass)) {
     securedPass = hashPassword(securedPass, cleanUsername);
   }

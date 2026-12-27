@@ -12,10 +12,14 @@ import {
   ShieldCheck,
   Clock,
   Dog,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Lock,
+  Unlock,
+  AlertTriangle
 } from "lucide-react";
 import { PatientMonitoringItem, UserAccessProfile } from "../types";
 import { calculateObservationDay, parseChronologicalLogs } from "../lib/patientMonitoring";
+import { evaluatePatientCorrectionAccess, formatShortIndoDate } from "../lib/correctionWindow";
 
 interface PatientDetailModalProps {
   isOpen: boolean;
@@ -37,6 +41,8 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
   onPrintPatientCase
 }) => {
   if (!isOpen || !patient) return null;
+
+  const access = evaluatePatientCorrectionAccess(patient, currentUser);
 
   const handlePrint = () => {
     if (onPrintPatientCase) {
@@ -112,9 +118,16 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                 Observasi Hewan 14 Hari
               </span>
-              <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
-                Hari ke-{calculateObservationDay(patient)} dari 14 Hari ({patient.statusHewanObservasi})
-              </span>
+              {access.isIncidentDateMissing ? (
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
+                  <AlertTriangle size={13} className="shrink-0" />
+                  Tanggal kejadian belum diisi
+                </span>
+              ) : (
+                <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
+                  Hari ke-{access.progressDays} dari 14 Hari ({patient.statusHewanObservasi})
+                </span>
+              )}
             </div>
 
             <div className="space-y-1">
@@ -125,6 +138,37 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
                 {patient.petugasPJ} {patient.nipPJ ? `(NIP. ${patient.nipPJ})` : ""}
               </span>
             </div>
+
+            {/* Badge Masa Koreksi / Terkunci / Buka Kunci Admin */}
+            {(access.statusBadgeType !== "none" || access.isUnlockedByAdmin || access.lastCorrection) && (
+              <div className="w-full pt-3 mt-1 border-t border-slate-200/80 flex flex-col gap-1.5 text-[11px]">
+                {access.statusBadgeType === "locked" && (
+                  <span className="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 border border-slate-300 font-bold">
+                    <Lock size={12} className="shrink-0" />
+                    <span>{access.statusBadgeText}</span>
+                  </span>
+                )}
+                {(access.statusBadgeType === "window_open" || access.statusBadgeType === "last_day") && (
+                  <span className="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+                    <Clock size={12} className="shrink-0" />
+                    <span>{access.statusBadgeText}</span>
+                  </span>
+                )}
+                {access.isUnlockedByAdmin && access.unlockInfo && (
+                  <span className="inline-flex items-center gap-1.5 w-fit px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                    <Unlock size={11} className="shrink-0" />
+                    <span>
+                      Dibuka s.d. {formatShortIndoDate(access.unlockInfo.untilYmd)} oleh {access.unlockInfo.by} ({access.unlockInfo.at})
+                    </span>
+                  </span>
+                )}
+                {access.lastCorrection && (
+                  <span className="text-slate-600 font-medium">
+                    Terakhir dikoreksi oleh <strong className="text-slate-900">{access.lastCorrection.by}</strong> ({access.lastCorrection.role}) • {access.lastCorrection.at}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Grid Informasi Kasus */}
@@ -418,12 +462,16 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              onOpenFullFormEdit(patient);
               onClose();
+              onOpenFullFormEdit(patient);
             }}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3.5 py-2 rounded-xl transition cursor-pointer"
+            className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl border transition cursor-pointer ${
+              access.canEdit
+                ? "text-blue-800 bg-blue-50 hover:bg-blue-100 border-blue-200"
+                : "text-slate-500 bg-slate-100 hover:bg-slate-200 border-slate-200"
+            }`}
           >
-            <Edit3 size={13} />
+            {access.canEdit ? <Edit3 size={13} /> : <Lock size={13} />}
             <span>Edit di Formulir 4 Langkah</span>
           </button>
 
@@ -434,9 +482,13 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
                 onClose();
                 onOpenUpdateModal(patient);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white px-4 py-2 text-xs font-bold transition shadow-sm cursor-pointer"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition shadow-sm cursor-pointer ${
+                access.canEdit
+                  ? "bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white"
+                  : "bg-slate-200 hover:bg-slate-300 text-slate-600 border border-slate-300"
+              }`}
             >
-              <HeartPulse size={14} />
+              {access.canEdit ? <HeartPulse size={14} /> : <Lock size={14} />}
               <span>Update Data Pantauan</span>
             </button>
             <button

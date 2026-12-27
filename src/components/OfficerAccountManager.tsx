@@ -128,15 +128,21 @@ export const OfficerAccountManager: React.FC<OfficerAccountManagerProps> = ({
       return;
     }
 
+    const existingTarget = profiles.find((p) => p.id === id);
+    if (
+      existingTarget &&
+      cleanUsername !== existingTarget.username?.toLowerCase() &&
+      !(editForm.newPasswordInput && editForm.newPasswordInput.trim().length > 0)
+    ) {
+      setEditError("Masukkan kata sandi baru saat mengganti username.");
+      return;
+    }
+
     const updatedList = profiles.map((p) => {
       if (p.id === id) {
         let finalPasswordHash = p.password;
-        // Jika ada input password baru, hash menggunakan SHA-256 + Salt
         if (editForm.newPasswordInput && editForm.newPasswordInput.trim().length > 0) {
           finalPasswordHash = hashPassword(editForm.newPasswordInput.trim(), cleanUsername);
-        } else if (cleanUsername !== p.username?.toLowerCase()) {
-          // Jika username berubah tanpa password baru, perbarui hash dengan salt baru
-          finalPasswordHash = hashPassword("password123", cleanUsername);
         }
 
         const isKoord = editForm.isKoordinator !== undefined ? editForm.isKoordinator : p.isKoordinator;
@@ -169,26 +175,11 @@ export const OfficerAccountManager: React.FC<OfficerAccountManagerProps> = ({
     if (onAccountsUpdated) onAccountsUpdated();
   };
 
-  const handleQuickResetPassword = (id: string, defaultPw: string = "password123") => {
+  const handleQuickResetPassword = (id: string) => {
     const target = profiles.find((p) => p.id === id);
     if (!target) return;
-
-    const cleanUsername = target.username || target.nip || "petugas";
-    const hashed = hashPassword(defaultPw, cleanUsername);
-
-    const updatedList = profiles.map((p) => {
-      if (p.id === id) {
-        return {
-          ...p,
-          password: hashed
-        };
-      }
-      return p;
-    });
-    setProfiles(updatedList);
-    saveOfficerProfiles(updatedList);
-    showToast(`Password akun '${cleanUsername}' telah disetel ulang secara terenkripsi ke '${defaultPw}'.`);
-    if (onAccountsUpdated) onAccountsUpdated();
+    handleStartEdit(target);
+    showToast(`Masukkan kata sandi baru untuk akun '${target.username || target.nip}', lalu klik Simpan Perubahan.`);
   };
 
   const handleResetAllToDefault = () => {
@@ -655,31 +646,9 @@ export const OfficerAccountManager: React.FC<OfficerAccountManagerProps> = ({
                     </div>
                   </div>
 
-                  {/* Password Preset Helper Buttons */}
-                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                    <span className="text-[10px] text-slate-500 font-medium">Isi cepat password:</span>
-                    <button
-                      type="button"
-                      onClick={() => setEditForm({ ...editForm, newPasswordInput: "password123" })}
-                      className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] text-slate-700 font-mono border border-slate-200 cursor-pointer"
-                    >
-                      password123
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditForm({ ...editForm, newPasswordInput: "admin123" })}
-                      className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] text-slate-700 font-mono border border-slate-200 cursor-pointer"
-                    >
-                      admin123
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditForm({ ...editForm, newPasswordInput: "123456" })}
-                      className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] text-slate-700 font-mono border border-slate-200 cursor-pointer"
-                    >
-                      123456
-                    </button>
-                  </div>
+                  <p className="text-[10px] text-slate-500 pt-0.5">
+                    Gunakan kata sandi kuat (minimal 8 karakter, kombinasi huruf dan angka).
+                  </p>
 
                   <div className="flex items-center gap-2 pt-1 border-t border-blue-200/60">
                     <button
@@ -771,7 +740,7 @@ export const OfficerAccountManager: React.FC<OfficerAccountManagerProps> = ({
                       onClick={() => handleQuickResetPassword(p.id)}
                       className="text-blue-600 hover:text-blue-800 font-bold hover:underline cursor-pointer"
                     >
-                      Reset Sandi: password123
+                      Atur Ulang Sandi
                     </button>
                   </div>
                 </div>

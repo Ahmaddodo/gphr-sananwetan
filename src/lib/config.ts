@@ -14,6 +14,10 @@ export const VITE_APPS_SCRIPT_URL =
 
 export const VITE_WEB_APP_URL = VITE_APPS_SCRIPT_URL;
 
+// Nomor WhatsApp Admin PE GHPR (format internasional tanpa tanda + atau spasi)
+// Ubah di satu tempat ini saja jika nomor admin berubah
+export const ADMIN_WA = "6281234567890";
+
 export function getSheetId(): string {
   try {
     if (typeof localStorage !== "undefined") {
