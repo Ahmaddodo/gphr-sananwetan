@@ -365,7 +365,7 @@ dist-ssr
 Aplikasi Penyelidikan Epidemiologi Kasus Gigitan Hewan Penular Rabies (GHPR) dan Pemantauan Pasien 14 Hari di Wilayah Kerja UPT Puskesmas Sananwetan Kota Blitar.
 
 ## Fitur Utama
-- Formulir PE GHPR Standar Kemenkes RI (Multi-step & Auto-save)
+- Formulir PE GHPR Standar Kemenkes RI (Multi-step)
 - Dashboard Pemantauan Harian Pasien Rabies (14 Hari)
 - Manajemen Akun Petugas Wilayah & Koordinator
 - Sinkronisasi Cloud Google Sheets & GitHub Pages Otomatis

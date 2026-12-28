@@ -1,5 +1,5 @@
 import React from "react";
-import { Shield, Eye, CircleCheck, FileText, Printer, Save, RotateCcw } from "lucide-react";
+import { Shield, Eye, CircleCheck, FileText, Printer } from "lucide-react";
 import { FormGHPRData, SubmissionPayload } from "../types";
 
 interface SidebarSummaryProps {
@@ -12,7 +12,6 @@ interface SidebarSummaryProps {
   setShowJsonModal: (val: boolean) => void;
   setShowPdfModal: (val: boolean) => void;
   setShowConfig?: (val: boolean) => void;
-  lastSavedTime: string | null;
   handleResetForm: () => void;
   isAdminMode?: boolean;
 }
@@ -27,29 +26,11 @@ export const SidebarSummary: React.FC<SidebarSummaryProps> = ({
   setShowJsonModal,
   setShowPdfModal,
   setShowConfig,
-  lastSavedTime,
   handleResetForm,
   isAdminMode = false,
 }) => {
   return (
     <div className="space-y-6 lg:sticky lg:top-[88px] min-w-0 print:hidden">
-      {/* Auto-Save Info Card */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="h-8 w-8 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-            <Save size={16} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-slate-800 tracking-tight flex items-center gap-1.5">
-              Penyimpanan Otomatis
-              <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-ping" />
-            </div>
-            <div className="text-[11px] font-medium text-slate-500 truncate">
-              {lastSavedTime ? `Tersimpan ${lastSavedTime}` : "Aktif di memori lokal"}
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* Dark Command Card */}
       <div className="bg-[#0F172A] rounded-2xl p-6 text-white shadow-xl">
@@ -146,7 +127,7 @@ export const SidebarSummary: React.FC<SidebarSummaryProps> = ({
                   <CircleCheck size={12} /> Lengkap
                 </span>
               ) : (
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Draft</span>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Belum</span>
               )}
             </li>
           ))}

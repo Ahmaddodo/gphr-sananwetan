@@ -15,6 +15,27 @@ if (typeof window !== 'undefined') {
   });
 }
 
+// Hapus seluruh key draft form PE lama saat aplikasi pertama kali dibuka
+if (typeof window !== 'undefined') {
+  const LEGACY_DRAFT_KEYS = [
+    'ghpr_draft',
+    'pe_ghpr_draft',
+    'draft_ghpr_sananwetan',
+    'ghpr_form_draft_data_v1',
+    'ghpr_form_draft_step_v1',
+    'ghpr_form_draft_time_v1',
+    'ghpr_form_editing_case_id_v1',
+  ];
+  for (const key of LEGACY_DRAFT_KEYS) {
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+    try {
+      sessionStorage.removeItem(key);
+    } catch {}
+  }
+}
+
 // Jalankan sinkronisasi awal data & pembersihan cache usang saat aplikasi dibuka secara aman
 try {
   initializeAppSyncAndBustStaleCache();
@@ -97,8 +118,12 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
 
   handleReset = () => {
     try {
+      localStorage.removeItem("ghpr_draft");
+      localStorage.removeItem("pe_ghpr_draft");
+      localStorage.removeItem("draft_ghpr_sananwetan");
       localStorage.removeItem("ghpr_form_draft_data_v1");
       localStorage.removeItem("ghpr_form_draft_step_v1");
+      localStorage.removeItem("ghpr_form_draft_time_v1");
       localStorage.removeItem("ghpr_form_editing_case_id_v1");
       localStorage.removeItem("ghpr_last_user_activity_ts_v1");
     } catch (e) {}

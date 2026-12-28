@@ -4,7 +4,6 @@ import {
   Settings2,
   Shield,
   Printer,
-  Save,
   RotateCcw,
   FileSpreadsheet,
   CheckCircle2,
@@ -42,7 +41,6 @@ interface HeaderProps {
   setShowJsonModal: (val: boolean) => void;
   setShowPdfModal?: (val: boolean) => void;
   setWebAppUrl: (val: string) => void;
-  lastSavedTime: string | null;
   handleResetForm: () => void;
   onOpenSearchModal?: () => void;
   editingCaseId?: string | null;
@@ -75,7 +73,6 @@ export const Header: React.FC<HeaderProps & {
   setShowJsonModal,
   setShowPdfModal,
   setWebAppUrl,
-  lastSavedTime,
   handleResetForm,
   onOpenSearchModal,
   editingCaseId,
@@ -405,15 +402,6 @@ export const Header: React.FC<HeaderProps & {
                   <span className="hidden md:inline">UPT PUSKESMAS </span>
                   <span className="hidden sm:inline">SANANWETAN</span>
                 </h1>
-                {lastSavedTime && (
-                  <span
-                    className="hidden md:inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 text-[10px] font-bold text-blue-700"
-                    title="Formulir otomatis tersimpan di memori lokal browser (localStorage)"
-                  >
-                    <Save size={11} className="text-blue-600" />
-                    Auto-Save ({lastSavedTime})
-                  </span>
-                )}
               </div>
             </div>
           </div>
@@ -829,9 +817,9 @@ export const Header: React.FC<HeaderProps & {
                 <button
                   onClick={handleResetForm}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 text-xs font-bold text-rose-700 transition shadow-sm cursor-pointer"
-                  title="Hapus semua isian formulir dan bersihkan memori lokal (localStorage)"
+                  title="Hapus semua isian formulir saat ini"
                 >
-                  <RotateCcw size={14} /> Reset Form & Draf Lokal
+                  <RotateCcw size={14} /> Reset Form
                 </button>
               )}
             </div>

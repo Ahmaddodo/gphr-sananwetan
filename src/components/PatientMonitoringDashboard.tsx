@@ -621,6 +621,36 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     return { total, aktif, perluVar, selesai, dueCount, newCount, terkunci, incomplete };
   }, [completeRegionList, incompleteRegionList, currentUser]);
 
+  // 3b) Ringkasan khusus bar atas HP agar saling lepas: Total = Observasi + VAR Tempo + Selesai + Terkunci
+  const mobileSummary = useMemo(() => {
+    let observasi = 0;
+    let varTempo = 0;
+    let selesai = 0;
+    let terkunci = 0;
+
+    for (const p of completeRegionList) {
+      const access = evaluatePatientCorrectionAccess(p, currentUser);
+      const isLocked = !access.canEdit || (access.isExpired && !access.isUnlockedByAdmin);
+      if (isLocked) {
+        terkunci += 1;
+      } else if (isDueVarOrAnimal(p)) {
+        varTempo += 1;
+      } else if (p.statusPemantauan === "Selesai Observasi (14 Hari)" && !getAnimalConditionInfo(p).isAbnormal) {
+        selesai += 1;
+      } else {
+        observasi += 1;
+      }
+    }
+
+    return {
+      total: completeRegionList.length,
+      observasi,
+      varTempo,
+      selesai,
+      terkunci,
+    };
+  }, [completeRegionList, currentUser]);
+
   // 4) Daftar utama yang ditampilkan (hanya dari completeRegionList, urut prioritas klinis 6 tingkat)
   const displayedPatients = useMemo(() => {
     if (quickFilter === "incomplete") return [];
@@ -776,8 +806,8 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   };
 
   const getCompactMobileStatusLabel = (label: string): string => {
-    if (label === "Selesai Observasi (14 Hari)") return "Selesai 14 Hari";
-    if (label === "Dalam Pemantauan (Aktif)") return "Observasi Aktif";
+    if (label === "Selesai Observasi (14 Hari)") return "Selesai";
+    if (label === "Dalam Pemantauan (Aktif)") return "Observasi";
     if (label === "Perlu Follow-up VAR") return "Follow-up VAR";
     if (label === "Dirujuk / Perawatan Lanjut") return "Dirujuk";
     if (label === "Hewan Mati dalam Observasi") return "Hewan Mati";
@@ -900,20 +930,20 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         )}
       </div>
 
-      {/* 2a. Mobile KPI Grid: 4 kolom sama lebar dalam 1 baris (tanpa scroll/potong) */}
-      <div className="sm:hidden grid grid-cols-4 gap-1.5 w-full">
+      {/* 2a. Mobile KPI Grid: 5 kolom saling lepas (Total = Observasi + VAR Tempo + Selesai + Terkunci) */}
+      <div className="sm:hidden grid grid-cols-5 gap-1 w-full">
         <button
           type="button"
           onClick={() => handleSelectQuickFilter("all")}
-          className={`min-w-0 py-2 px-1 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+          className={`min-w-0 py-2 px-0.5 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
             quickFilter === "all" && statusFilter === "Semua"
               ? "bg-slate-900 text-white border-slate-900 shadow-2xs"
               : "bg-white text-slate-800 border-slate-200"
           }`}
         >
-          <span className="text-[18px] font-black leading-none tabular-nums">{stats.total}</span>
+          <span className="text-[17px] font-black leading-none tabular-nums">{mobileSummary.total}</span>
           <span
-            className={`text-[10px] font-semibold leading-tight truncate max-w-full ${
+            className={`text-[9.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
               quickFilter === "all" && statusFilter === "Semua" ? "text-slate-200" : "text-slate-500"
             }`}
           >
@@ -924,15 +954,15 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         <button
           type="button"
           onClick={() => handleSelectQuickFilter("aktif")}
-          className={`min-w-0 py-2 px-1 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+          className={`min-w-0 py-2 px-0.5 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
             quickFilter === "aktif"
               ? "bg-blue-600 text-white border-blue-600 shadow-2xs"
               : "bg-blue-50/70 text-blue-700 border-blue-200"
           }`}
         >
-          <span className="text-[18px] font-black leading-none tabular-nums">{stats.aktif}</span>
+          <span className="text-[17px] font-black leading-none tabular-nums">{mobileSummary.observasi}</span>
           <span
-            className={`text-[10px] font-semibold leading-tight truncate max-w-full ${
+            className={`text-[9.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
               quickFilter === "aktif" ? "text-blue-100" : "text-blue-800"
             }`}
           >
@@ -943,15 +973,15 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         <button
           type="button"
           onClick={() => handleSelectQuickFilter("due")}
-          className={`min-w-0 py-2 px-1 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+          className={`min-w-0 py-2 px-0.5 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
             quickFilter === "due"
               ? "bg-amber-600 text-white border-amber-600 shadow-2xs"
               : "bg-amber-50/80 text-amber-700 border-amber-200"
           }`}
         >
-          <span className="text-[18px] font-black leading-none tabular-nums">{stats.perluVar}</span>
+          <span className="text-[17px] font-black leading-none tabular-nums">{mobileSummary.varTempo}</span>
           <span
-            className={`text-[10px] font-semibold leading-tight truncate max-w-full ${
+            className={`text-[9.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
               quickFilter === "due" ? "text-amber-100" : "text-amber-800"
             }`}
           >
@@ -962,19 +992,38 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         <button
           type="button"
           onClick={() => handleSelectQuickFilter("selesai")}
-          className={`min-w-0 py-2 px-1 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+          className={`min-w-0 py-2 px-0.5 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
             quickFilter === "selesai"
               ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
               : "bg-emerald-50/80 text-emerald-700 border-emerald-200"
           }`}
         >
-          <span className="text-[18px] font-black leading-none tabular-nums">{stats.selesai}</span>
+          <span className="text-[17px] font-black leading-none tabular-nums">{mobileSummary.selesai}</span>
           <span
-            className={`text-[10px] font-semibold leading-tight truncate max-w-full ${
+            className={`text-[9.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
               quickFilter === "selesai" ? "text-emerald-100" : "text-emerald-800"
             }`}
           >
             Selesai
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSelectQuickFilter("locked")}
+          className={`min-w-0 py-2 px-0.5 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+            quickFilter === "locked"
+              ? "bg-slate-700 text-white border-slate-700 shadow-2xs"
+              : "bg-slate-100/90 text-slate-700 border-slate-300"
+          }`}
+        >
+          <span className="text-[17px] font-black leading-none tabular-nums">{mobileSummary.terkunci}</span>
+          <span
+            className={`text-[9.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
+              quickFilter === "locked" ? "text-slate-200" : "text-slate-600"
+            }`}
+          >
+            Terkunci
           </span>
         </button>
       </div>
@@ -1142,79 +1191,85 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
           </div>
         </div>
 
-        {/* Mobile Quick Filter Chips (geser horizontal, scrollbar tersembunyi, fade cue di kanan agar chip terakhir mengintip) */}
-        <div className="flex sm:hidden items-center gap-1.5 overflow-x-auto no-scrollbar ghpr-chip-rail pt-1.5 pr-6 border-t border-slate-100 -mx-0.5 px-0.5">
-          <button
-            type="button"
-            onClick={() => handleSelectQuickFilter("all")}
-            className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
-              quickFilter === "all"
-                ? "bg-slate-900 text-white shadow-2xs"
-                : "bg-slate-100 text-slate-700"
-            }`}
-          >
-            Semua ({stats.total})
-          </button>
+        {/* Mobile Quick Filter Chips (geser horizontal dengan fade gradien jelas di tepi kanan) */}
+        <div className="relative sm:hidden border-t border-slate-100 pt-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar ghpr-chip-rail pr-8 -mx-0.5 px-0.5">
+            <button
+              type="button"
+              onClick={() => handleSelectQuickFilter("all")}
+              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+                quickFilter === "all"
+                  ? "bg-slate-900 text-white shadow-2xs"
+                  : "bg-slate-100 text-slate-700"
+              }`}
+            >
+              Semua ({stats.total})
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleSelectQuickFilter("due")}
-            className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
-              quickFilter === "due"
-                ? "bg-amber-600 text-white shadow-2xs"
-                : "bg-amber-50 text-amber-800 border border-amber-200"
-            }`}
-          >
-            Jatuh Tempo ({stats.dueCount})
-          </button>
+            <button
+              type="button"
+              onClick={() => handleSelectQuickFilter("due")}
+              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+                quickFilter === "due"
+                  ? "bg-amber-600 text-white shadow-2xs"
+                  : "bg-amber-50 text-amber-800 border border-amber-200"
+              }`}
+            >
+              Jatuh Tempo ({stats.dueCount})
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleSelectQuickFilter("aktif")}
-            className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
-              quickFilter === "aktif"
-                ? "bg-blue-600 text-white shadow-2xs"
-                : "bg-blue-50 text-blue-800 border border-blue-200"
-            }`}
-          >
-            Observasi ({stats.aktif})
-          </button>
+            <button
+              type="button"
+              onClick={() => handleSelectQuickFilter("aktif")}
+              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+                quickFilter === "aktif"
+                  ? "bg-blue-600 text-white shadow-2xs"
+                  : "bg-blue-50 text-blue-800 border border-blue-200"
+              }`}
+            >
+              Observasi ({stats.aktif})
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleSelectQuickFilter("selesai")}
-            className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
-              quickFilter === "selesai"
-                ? "bg-emerald-600 text-white shadow-2xs"
-                : "bg-emerald-50 text-emerald-800 border border-emerald-200"
-            }`}
-          >
-            Selesai ({stats.selesai})
-          </button>
+            <button
+              type="button"
+              onClick={() => handleSelectQuickFilter("selesai")}
+              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+                quickFilter === "selesai"
+                  ? "bg-emerald-600 text-white shadow-2xs"
+                  : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+              }`}
+            >
+              Selesai ({stats.selesai})
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleSelectQuickFilter("locked")}
-            className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
-              quickFilter === "locked"
-                ? "bg-slate-700 text-white shadow-2xs"
-                : "bg-slate-100 text-slate-700 border border-slate-300"
-            }`}
-          >
-            Terkunci ({stats.terkunci})
-          </button>
+            <button
+              type="button"
+              onClick={() => handleSelectQuickFilter("locked")}
+              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+                quickFilter === "locked"
+                  ? "bg-slate-700 text-white shadow-2xs"
+                  : "bg-slate-100 text-slate-700 border border-slate-300"
+              }`}
+            >
+              Terkunci ({stats.terkunci})
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleSelectQuickFilter("incomplete")}
-            className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
-              quickFilter === "incomplete"
-                ? "bg-rose-600 text-white shadow-2xs"
-                : "bg-rose-50 text-rose-800 border border-rose-200"
-            }`}
-          >
-            Belum Lengkap ({stats.incomplete})
-          </button>
+            <button
+              type="button"
+              onClick={() => handleSelectQuickFilter("incomplete")}
+              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+                quickFilter === "incomplete"
+                  ? "bg-rose-600 text-white shadow-2xs"
+                  : "bg-rose-50 text-rose-800 border border-rose-200"
+              }`}
+            >
+              Belum Lengkap ({stats.incomplete})
+            </button>
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 top-1.5 bottom-0 w-9 bg-linear-to-l from-white via-white/85 to-transparent"
+          />
         </div>
 
         {/* Desktop Quick Filter Buttons, Dropdown Filter & Sort (tetap seperti semula) */}
@@ -1729,14 +1784,17 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                 const isEffectivelyLocked = !access.canEdit || (access.isExpired && !access.isUnlockedByAdmin);
                 const showProgressBar = !(access.isCompleted && (isEffectivelyLocked || (obsDay >= 14 && access.isExpired && !access.isUnlockedByAdmin)));
 
-                const mobileBadgeText =
-                  isEffectivelyLocked && access.isExpired
-                    ? "Terkunci"
-                    : getCompactMobileStatusLabel(statusBadge.label);
-                const mobileBadgeClass =
-                  isEffectivelyLocked && access.isExpired
-                    ? "bg-slate-100 text-slate-700 border-slate-300"
-                    : statusBadge.className;
+                // Badge kanan atas selalu menampilkan status klinis; status Terkunci hanya teks kecil di baris waktu
+                const mobileBadgeText = animalInfo.isAbnormal
+                  ? getCompactMobileStatusLabel(statusBadge.label)
+                  : notifBadge.isDue
+                  ? "Jatuh Tempo"
+                  : getCompactMobileStatusLabel(statusBadge.label);
+                const mobileBadgeClass = animalInfo.isAbnormal
+                  ? statusBadge.className
+                  : notifBadge.isDue
+                  ? "bg-amber-100 text-amber-900 border-amber-300"
+                  : statusBadge.className;
 
                 const incidentShort = access.incidentYmd ? formatDayMonthIndo(access.incidentYmd) : "";
                 const deadlineShort = access.effectiveDeadlineYmd ? formatDayMonthIndo(access.effectiveDeadlineYmd) : "";
@@ -1769,27 +1827,22 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                     key={patient.id_kasus}
                     className="rounded-[14px] border border-slate-200 bg-white p-3 relative shadow-2xs"
                   >
-                    {/* Baris 1: Nama pasien 15px (1 baris ellipsis) | Badge 10px + Menu 3 titik */}
-                    <div className="flex items-center justify-between gap-1.5 min-w-0">
-                      <h4 className="text-[15px] font-bold text-slate-900 leading-tight truncate flex-1 min-w-0">
+                    {/* Baris 1: Nama pasien 15px (maks 2 baris, tanpa truncate) | Badge status klinis + Menu 3 titik */}
+                    <div className="flex items-start justify-between gap-1.5 min-w-0">
+                      <h4 className="text-[15px] font-bold text-slate-900 leading-[1.25] line-clamp-2 break-words flex-1 min-w-0">
                         {patient.namaKorban && patient.namaKorban.trim()
                           ? patient.namaKorban
                           : "Nama belum diisi"}
                       </h4>
 
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        {notifBadge.isDue && !animalInfo.isAbnormal && !isEffectivelyLocked && (
-                          <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold px-1.5 py-0.5 rounded-md whitespace-nowrap">
-                            VAR Tempo
-                          </span>
-                        )}
+                      <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
                         <span
-                          className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold border leading-tight whitespace-nowrap max-w-[116px] truncate ${mobileBadgeClass}`}
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold border leading-tight whitespace-nowrap ${mobileBadgeClass}`}
                         >
                           {mobileBadgeText}
                         </span>
 
-                        <div className="relative shrink-0 -mr-2 -my-2">
+                        <div className="relative shrink-0 -mr-2 -mt-2">
                           <button
                             id={`btn-card-menu-${patient.id_kasus}`}
                             type="button"

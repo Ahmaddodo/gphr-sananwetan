@@ -15,9 +15,9 @@ export const ResetConfirmModal: React.FC<ResetConfirmModalProps> = ({
   isOpen,
   onClose,
   onConfirm,
-  title = "Kosongkan Formulir & Draf?",
+  title = "Kosongkan Formulir?",
   subtitle = "Konfirmasi tindakan reset formulir",
-  description = "Tindakan ini akan menghapus seluruh isian data dari Bagian 1 hingga Bagian 7, membatalkan draft yang tersimpan di memori lokal browser (localStorage), dan mengembalikan formulir ke Bagian 1.",
+  description = "Tindakan ini akan menghapus seluruh isian data dari Bagian 1 hingga Bagian 7 dan mengembalikan formulir ke Bagian 1.",
   confirmLabel = "Ya, Kosongkan Form",
 }) => {
   if (!isOpen) return null;

@@ -38,20 +38,6 @@ import {
 import { JsonModal } from "./components/JsonModal";
 import { PrintPDFModal } from "./components/PrintPDFModal";
 import { ResetConfirmModal } from "./components/ResetConfirmModal";
-import {
-  DraftRestoreBanner,
-  DraftStatusIndicator,
-  DraftSaveState
-} from "./components/DraftStatusBar";
-import {
-  DRAFT_DEBOUNCE_MS,
-  GHPRDraftPayload,
-  clearDraft,
-  formatDraftTimeOnly,
-  hasMeaningfulDraftContent,
-  loadDraft,
-  saveDraft
-} from "./lib/draftStorage";
 import { AdminCaseSearchModal } from "./components/AdminCaseSearchModal";
 import { NavigationTabs, ActiveAppTab } from "./components/NavigationTabs";
 import { PatientMonitoringDashboard } from "./components/PatientMonitoringDashboard";
@@ -115,10 +101,6 @@ import {
   saveSheetConfig
 } from "./lib/googleSheets";
 
-const STORAGE_KEY_FORM = "ghpr_form_draft_data_v1";
-const STORAGE_KEY_STEP = "ghpr_form_draft_step_v1";
-const STORAGE_KEY_SAVED_AT = "ghpr_form_draft_time_v1";
-const STORAGE_KEY_EDITING_ID = "ghpr_form_editing_case_id_v1";
 const STORAGE_KEY_FLEXIBLE_MODE = "ghpr_form_flexible_mode_v2";
 
 interface CoreRequiredFieldItem {
@@ -216,77 +198,16 @@ const OTHER_VAL = "Lainnya";
 const OTHER_DATALIST = "Lainnya - ketik manual";
 
 export default function App() {
-  // Baca draft sekali saat inisialisasi (key: draft_ghpr_sananwetan, otomatis kedaluwarsa > 7 hari)
-  const initialDraftRef = useRef<GHPRDraftPayload | null | undefined>(undefined);
-  if (initialDraftRef.current === undefined) {
-    initialDraftRef.current = loadDraft(initialFormState);
-  }
-  const initialRestoredDraft = initialDraftRef.current;
+  const [step, setStep] = useState<number>(1);
 
-  const [step, setStep] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_STEP);
-      if (saved) {
-        const parsed = Number(saved);
-        if (parsed >= 1 && parsed <= 4) return parsed;
-      }
-    } catch {
-      // abaikan
-    }
-    return 1;
-  });
-
-  // State Accordion 7 Bagian (pulihkan bagian terakhir dari draft jika ada, default Bagian 1)
-  const [activeSection, setActiveSection] = useState<number | null>(() =>
-    initialRestoredDraft ? initialRestoredDraft.activeSection : 1
-  );
+  // State Accordion 7 Bagian (selalu default Bagian 1)
+  const [activeSection, setActiveSection] = useState<number | null>(1);
   const [headerHeight, setHeaderHeight] = useState<number>(64);
   const [progressBarHeight, setProgressBarHeight] = useState<number>(52);
 
-  const [formData, setFormData] = useState<FormGHPRData>(() => {
-    if (initialRestoredDraft) {
-      return {
-        ...initialFormState,
-        ...initialRestoredDraft.formData,
-        pelaksanaNama: DEFAULT_PELAKSANA_NAMA,
-        pelaksanaNIP: DEFAULT_PELAKSANA_NIP,
-        tandaTanganUrl: getOfficialSignatureUrl(initialRestoredDraft.formData.tandaTanganUrl),
-        jenisTandaTangan: "gambar",
-        tandaTanganOtomatis: false
-      };
-    }
-    return initialFormState;
-  });
+  const [formData, setFormData] = useState<FormGHPRData>(initialFormState);
 
-  const [draftSaveState, setDraftSaveState] = useState<DraftSaveState>(() =>
-    initialRestoredDraft ? "saved" : "idle"
-  );
-  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(() =>
-    initialRestoredDraft ? initialRestoredDraft.savedAt : null
-  );
-  const [hasSavedDraft, setHasSavedDraft] = useState<boolean>(() => Boolean(initialRestoredDraft));
-  const [showDraftRestoreBanner, setShowDraftRestoreBanner] = useState<boolean>(() =>
-    Boolean(initialRestoredDraft)
-  );
-  const [showDeleteDraftModal, setShowDeleteDraftModal] = useState<boolean>(false);
-
-  const [lastSavedTime, setLastSavedTime] = useState<string | null>(() =>
-    initialRestoredDraft ? formatDraftTimeOnly(initialRestoredDraft.savedAt) : null
-  );
-
-  // Refs untuk debounce auto-draft, mencegah penimpaan timestamp saat baru dimuat, dan cegah kirim dobel
-  const isFirstDraftRenderRef = useRef<boolean>(true);
-  const suppressNextAutoSaveRef = useRef<boolean>(false);
-  const draftDebounceTimerRef = useRef<number | null>(null);
-  const latestDraftSnapshotRef = useRef<{
-    formData: FormGHPRData;
-    activeSection: number;
-    editingCaseId: string | null;
-  }>({
-    formData: initialRestoredDraft ? initialRestoredDraft.formData : initialFormState,
-    activeSection: initialRestoredDraft ? initialRestoredDraft.activeSection : 1,
-    editingCaseId: initialRestoredDraft?.editingCaseId || null
-  });
+  // Ref untuk cegah kirim dobel
   const isSubmittingRef = useRef<boolean>(false);
 
   const [errors, setErrors] = useState<FormErrors>({});
@@ -333,13 +254,7 @@ export default function App() {
 
   const [showConfig, setShowConfig] = useState<boolean>(false);
   const [showSearchModal, setShowSearchModal] = useState<boolean>(false);
-  const [editingCaseId, setEditingCaseId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEY_EDITING_ID);
-    } catch {
-      return null;
-    }
-  });
+  const [editingCaseId, setEditingCaseId] = useState<string | null>(null);
   const [showJsonModal, setShowJsonModal] = useState<boolean>(false);
   const [showPdfModal, setShowPdfModal] = useState<boolean>(false);
   const [showResetModal, setShowResetModal] = useState<boolean>(false);
@@ -353,8 +268,15 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveAppTab>(() => {
     try {
       const saved = typeof sessionStorage !== "undefined" ? sessionStorage.getItem(STORAGE_KEY_ACTIVE_TAB) : null;
-      if (saved === "home" || saved === "monitoring" || saved === "form" || saved === "settings") {
+      if (saved === "home" || saved === "monitoring" || saved === "settings") {
         return saved as ActiveAppTab;
+      }
+      if (saved === "form") {
+        const active = getActiveUserProfile();
+        if ((active?.username || "").toLowerCase() === "admin") {
+          return "form";
+        }
+        return active ? "monitoring" : "home";
       }
     } catch (e) {}
     return "home";
@@ -747,34 +669,7 @@ export default function App() {
       });
   };
 
-  const flushPendingDraftNow = useCallback(() => {
-    if (draftDebounceTimerRef.current === null) return;
-    window.clearTimeout(draftDebounceTimerRef.current);
-    draftDebounceTimerRef.current = null;
-    const snap = latestDraftSnapshotRef.current;
-    if (!hasMeaningfulDraftContent(snap.formData, initialFormState)) return;
-    const now = Date.now();
-    const ok = saveDraft({
-      version: 1,
-      formData: snap.formData,
-      activeSection: snap.activeSection,
-      savedAt: now,
-      editingCaseId: snap.editingCaseId
-    });
-    if (ok) {
-      setDraftSaveState("saved");
-      setDraftSavedAt(now);
-      setLastSavedTime(formatDraftTimeOnly(now));
-      setHasSavedDraft(true);
-    } else {
-      setDraftSaveState("error");
-    }
-  }, []);
-
   const handleSwitchTab = (tab: ActiveAppTab) => {
-    if (activeTab === "form" && tab !== "form") {
-      flushPendingDraftNow();
-    }
 
     if (tab === "home") {
       setActiveTab("home");
@@ -845,48 +740,7 @@ export default function App() {
       return;
     }
 
-    flushPendingDraftNow();
-
-    // Jangan hapus draft pasien baru yang sudah tersimpan; pulihkan agar petugas bisa melanjutkan
-    const existingDraft = loadDraft(initialFormState);
-    if (existingDraft && !existingDraft.editingCaseId) {
-      const restoredForm: FormGHPRData = {
-        ...initialFormState,
-        ...existingDraft.formData,
-        pelaksanaNama: DEFAULT_PELAKSANA_NAMA,
-        pelaksanaNIP: DEFAULT_PELAKSANA_NIP,
-        tandaTanganUrl: getOfficialSignatureUrl(existingDraft.formData.tandaTanganUrl),
-        jenisTandaTangan: "gambar",
-        tandaTanganOtomatis: false
-      };
-      suppressNextAutoSaveRef.current = false;
-      latestDraftSnapshotRef.current = {
-        formData: restoredForm,
-        activeSection: existingDraft.activeSection,
-        editingCaseId: null
-      };
-      setFormData(restoredForm);
-      setEditingCaseId(null);
-      setActiveSection(existingDraft.activeSection);
-      setHasSavedDraft(true);
-      setDraftSavedAt(existingDraft.savedAt);
-      setLastSavedTime(formatDraftTimeOnly(existingDraft.savedAt));
-      setDraftSaveState("saved");
-      setShowDraftRestoreBanner(true);
-      setErrors({});
-      setMissingCoreFields([]);
-      setSubmitError("");
-      setSubmittedData(null);
-      try {
-        localStorage.removeItem(STORAGE_KEY_EDITING_ID);
-        if (typeof sessionStorage !== "undefined") {
-          sessionStorage.removeItem(STORAGE_KEY_EDITING_ID);
-        }
-      } catch (e) {}
-    } else {
-      handleNewReport();
-    }
-
+    resetFormState("");
     setActiveTab("form");
     setIsAdminMode(true);
     try {
@@ -895,6 +749,7 @@ export default function App() {
       }
       localStorage.setItem(STORAGE_KEY_ACTIVE_TAB, "form");
     } catch (e) {}
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleOpenPatientFullFormEdit = (patient: PatientMonitoringItem) => {
@@ -1013,19 +868,25 @@ export default function App() {
       jenisTandaTangan: "gambar"
     };
 
-    setFormData(updatedForm);
+    // Buka Mode Edit Form dalam 1 handler sinkron (1x klik langsung terbuka, tanpa menunggu state)
     setEditingCaseId(patient.id_kasus);
-    try {
-      localStorage.setItem(STORAGE_KEY_EDITING_ID, patient.id_kasus);
-    } catch (e) {}
+    setFormData(updatedForm);
     setStep(1);
     setActiveSection(1);
+    setErrors({});
+    setMissingCoreFields([]);
     setSubmittedData(null);
     setSubmitError("");
     setResetSuccessMessage(
       `Kasus ${patient.id_kasus} (${patient.namaKorban}) siap diedit di formulir. Silakan sesuaikan data dan simpan.`
     );
-    handleSwitchTab("form");
+    setActiveTab("form");
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.setItem(STORAGE_KEY_ACTIVE_TAB, "form");
+      }
+      localStorage.setItem(STORAGE_KEY_ACTIVE_TAB, "form");
+    } catch (e) {}
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -1118,116 +979,19 @@ export default function App() {
     setShowPdfModal(true);
   };
 
-  // Simpan snapshot terbaru agar bisa langsung diamankan saat layar HP terkunci / browser ditutup
-  useEffect(() => {
-    latestDraftSnapshotRef.current = {
-      formData,
-      activeSection: activeSection ?? 1,
-      editingCaseId
-    };
-  }, [formData, activeSection, editingCaseId]);
-
-  // Sinkronkan editingCaseId secara terpisah
-  useEffect(() => {
-    try {
-      if (editingCaseId) {
-        localStorage.setItem(STORAGE_KEY_EDITING_ID, editingCaseId);
-      } else {
-        localStorage.removeItem(STORAGE_KEY_EDITING_ID);
-      }
-    } catch {
-      // abaikan
-    }
-  }, [editingCaseId]);
-
-  // Simpan draft otomatis ke localStorage ("draft_ghpr_sananwetan") dengan debounce 500ms
-  useEffect(() => {
-    if (isFirstDraftRenderRef.current) {
-      isFirstDraftRenderRef.current = false;
-      return;
-    }
-
-    if (suppressNextAutoSaveRef.current) {
-      suppressNextAutoSaveRef.current = false;
-      return;
-    }
-
-    if (draftDebounceTimerRef.current !== null) {
-      window.clearTimeout(draftDebounceTimerRef.current);
-      draftDebounceTimerRef.current = null;
-    }
-
-    const hasContent = hasMeaningfulDraftContent(formData, initialFormState);
-    if (!hasContent) {
-      clearDraft();
-      setHasSavedDraft(false);
-      setDraftSavedAt(null);
-      setLastSavedTime(null);
-      setDraftSaveState("idle");
-      setShowDraftRestoreBanner(false);
-      return;
-    }
-
-    setDraftSaveState("saving");
-    draftDebounceTimerRef.current = window.setTimeout(() => {
-      draftDebounceTimerRef.current = null;
-      const now = Date.now();
-      const ok = saveDraft({
-        version: 1,
-        formData,
-        activeSection: activeSection ?? 1,
-        savedAt: now,
-        editingCaseId
-      });
-      if (ok) {
-        setDraftSaveState("saved");
-        setDraftSavedAt(now);
-        setLastSavedTime(formatDraftTimeOnly(now));
-        setHasSavedDraft(true);
-      } else {
-        setDraftSaveState("error");
-      }
-    }, DRAFT_DEBOUNCE_MS);
-
-    return () => {
-      if (draftDebounceTimerRef.current !== null) {
-        window.clearTimeout(draftDebounceTimerRef.current);
-        draftDebounceTimerRef.current = null;
-      }
-    };
-  }, [formData, activeSection, editingCaseId]);
-
-  // Pastikan perubahan terakhir ikut tersimpan saat petugas mengunci HP / menutup tab sebelum 500ms selesai
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        flushPendingDraftNow();
-      }
-    };
-
-    window.addEventListener("pagehide", flushPendingDraftNow);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      window.removeEventListener("pagehide", flushPendingDraftNow);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [flushPendingDraftNow]);
-
   const handleResetForm = () => {
     setShowResetModal(true);
   };
 
   const handleCancelEdit = () => {
-    setEditingCaseId(null);
+    resetFormState("Mode edit dibatalkan. Kembali ke Daftar Pasien Dipantau.");
+    setActiveTab("monitoring");
     try {
-      localStorage.removeItem(STORAGE_KEY_EDITING_ID);
       if (typeof sessionStorage !== "undefined") {
-        sessionStorage.removeItem(STORAGE_KEY_EDITING_ID);
+        sessionStorage.setItem(STORAGE_KEY_ACTIVE_TAB, "monitoring");
       }
+      localStorage.setItem(STORAGE_KEY_ACTIVE_TAB, "monitoring");
     } catch (e) {}
-    setResetSuccessMessage("Mode edit dibatalkan. Kembali ke Daftar Pasien Dipantau.");
-    setTimeout(() => setResetSuccessMessage(""), 4000);
-    handleSwitchTab("monitoring");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -1289,18 +1053,24 @@ export default function App() {
       jenisTandaTangan: "gambar"
     };
 
-    setFormData(updatedForm);
     setEditingCaseId(caseItem.id_kasus);
-    try {
-      localStorage.setItem(STORAGE_KEY_EDITING_ID, caseItem.id_kasus);
-    } catch (e) {}
+    setFormData(updatedForm);
     setStep(1);
     setActiveSection(1);
+    setErrors({});
+    setMissingCoreFields([]);
     setSubmittedData(null);
     setSubmitError("");
     setResetSuccessMessage(
       `Laporan ${caseItem.id_kasus} (${caseItem.namaKorban}) berhasil dimuat ke formulir untuk diperbaiki. Silakan tinjau/ubah data di Langkah 1-4 lalu simpan perbaruan.`
     );
+    setActiveTab("form");
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.setItem(STORAGE_KEY_ACTIVE_TAB, "form");
+      }
+      localStorage.setItem(STORAGE_KEY_ACTIVE_TAB, "form");
+    } catch (e) {}
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -1319,43 +1089,12 @@ export default function App() {
         : initialFormState.pelaksanaNIP
   });
 
-  // Fungsi khusus bersihkan draft & penanda edit form — TIDAK PERNAH menyentuh kunci sesi login
-  const clearFormDraftOnly = () => {
-    if (draftDebounceTimerRef.current !== null) {
-      window.clearTimeout(draftDebounceTimerRef.current);
-      draftDebounceTimerRef.current = null;
-    }
-    suppressNextAutoSaveRef.current = true;
-    clearDraft();
-    try {
-      localStorage.removeItem(STORAGE_KEY_EDITING_ID);
-      if (typeof sessionStorage !== "undefined") {
-        sessionStorage.removeItem(STORAGE_KEY_EDITING_ID);
-      }
-    } catch {
-      // abaikan
-    }
-  };
-
-  const clearDraftAndResetState = (noticeMessage: string, preserveSubmittedData = false) => {
-    clearFormDraftOnly();
-
+  const resetFormState = (noticeMessage: string, preserveSubmittedData = false) => {
     const resetState = buildBlankFormState();
-    latestDraftSnapshotRef.current = {
-      formData: resetState,
-      activeSection: 1,
-      editingCaseId: null
-    };
-
     setFormData(resetState);
     setEditingCaseId(null);
     setStep(1);
     setActiveSection(1);
-    setHasSavedDraft(false);
-    setDraftSavedAt(null);
-    setLastSavedTime(null);
-    setDraftSaveState("idle");
-    setShowDraftRestoreBanner(false);
     setErrors({});
     setMissingCoreFields([]);
     if (!preserveSubmittedData) {
@@ -1363,7 +1102,6 @@ export default function App() {
     }
     setSubmitError("");
     setShowResetModal(false);
-    setShowDeleteDraftModal(false);
 
     if (noticeMessage) {
       setResetSuccessMessage(noticeMessage);
@@ -1374,11 +1112,7 @@ export default function App() {
   };
 
   const confirmResetForm = () => {
-    clearDraftAndResetState("Formulir dan draft lokal berhasil dikosongkan.");
-  };
-
-  const confirmDeleteDraft = () => {
-    clearDraftAndResetState("Draft berhasil dihapus. Formulir dimulai dari awal (Bagian 1).");
+    resetFormState("Formulir berhasil dikosongkan.");
   };
 
   const handleNewReport = () => {
@@ -1386,8 +1120,6 @@ export default function App() {
   };
 
   const updateField = (field: keyof FormGHPRData, value: string) => {
-    // Pastikan edit nyata dari pengguna tidak pernah terlewati oleh suppressNextAutoSaveRef
-    suppressNextAutoSaveRef.current = false;
     setFormData((prev) => ({
       ...prev,
       [field]: value,
@@ -2102,12 +1834,6 @@ export default function App() {
 
         if (isUpdateMode) {
           setEditingCaseId(null);
-          try {
-            localStorage.removeItem(STORAGE_KEY_EDITING_ID);
-            if (typeof sessionStorage !== "undefined") {
-              sessionStorage.removeItem(STORAGE_KEY_EDITING_ID);
-            }
-          } catch (e) {}
         }
 
         setResetSuccessMessage(
@@ -2158,9 +1884,9 @@ export default function App() {
           );
         }
 
-        // Draft HANYA dihapus setelah backend benar-benar merespon sukses
+        // Kosongkan form HANYA setelah backend benar-benar merespon sukses
         backendSucceeded = true;
-        clearDraftAndResetState("", true);
+        resetFormState("", true);
 
         // Langsung alihkan ke profil header daftar pasien dipantau
         setTimeout(() => {
@@ -2214,9 +1940,9 @@ export default function App() {
           );
         }
 
-        // Draft HANYA dihapus setelah backend benar-benar merespon sukses
+        // Kosongkan form HANYA setelah backend benar-benar merespon sukses
         backendSucceeded = true;
-        clearDraftAndResetState("", true);
+        resetFormState("", true);
 
         // Langsung alihkan ke profil header daftar pasien dipantau
         setTimeout(() => {
@@ -2246,9 +1972,6 @@ export default function App() {
 
       if (isUpdateMode) {
         setEditingCaseId(null);
-        try {
-          localStorage.removeItem(STORAGE_KEY_EDITING_ID);
-        } catch (e) {}
       }
 
       setResetSuccessMessage(
@@ -2284,7 +2007,6 @@ export default function App() {
           setShowJsonModal={setShowJsonModal}
           setShowPdfModal={setShowPdfModal}
           setWebAppUrl={setWebAppUrl}
-          lastSavedTime={lastSavedTime}
           handleResetForm={handleResetForm}
           onOpenSearchModal={() => setShowSearchModal(true)}
           editingCaseId={editingCaseId}
@@ -2578,15 +2300,6 @@ export default function App() {
             <div className={`${
               isAdminMode ? "lg:col-span-8" : "w-full"
             } flex flex-col space-y-3 md:space-y-4`}>
-              {/* Pemberitahuan Pemulihan Draft (muncul hanya jika ada draft tidak kosong & belum kedaluwarsa) */}
-              {showDraftRestoreBanner && draftSavedAt && (
-                <DraftRestoreBanner
-                  savedAt={draftSavedAt}
-                  onContinue={() => setShowDraftRestoreBanner(false)}
-                  onDeleteAndRestart={() => setShowDeleteDraftModal(true)}
-                />
-              )}
-
               {/* Ringkasan Judul Formulir */}
               <div className="rounded-[12px] bg-white border border-slate-200 shadow-xs px-4 py-3 md:px-5 md:py-3.5">
                 <h2 className="ghpr-form-title text-[20px] leading-snug md:text-lg font-bold text-slate-900 tracking-tight">
@@ -2600,14 +2313,6 @@ export default function App() {
                     : "Wajib isi 8 field inti sebelum menyimpan pasien baru. Field lain tetap bisa dilengkapi menyusul."}
                 </p>
               </div>
-
-              {/* Indikator Simpan Draft Otomatis + Tombol Hapus Draft (jauh dari tombol Kirim) */}
-              <DraftStatusIndicator
-                status={draftSaveState}
-                savedAt={draftSavedAt}
-                hasDraft={hasSavedDraft}
-                onRequestDeleteDraft={() => setShowDeleteDraftModal(true)}
-              />
 
               {/* Ringkasan field inti kurang di bagian atas agar tetap terlihat di HP setelah scroll ke field pertama */}
               {missingCoreFields.length > 0 && !editingCaseId && (
@@ -2834,7 +2539,6 @@ export default function App() {
                   setShowJsonModal={setShowJsonModal}
                   setShowPdfModal={setShowPdfModal}
                   setShowConfig={setShowConfig}
-                  lastSavedTime={lastSavedTime}
                   handleResetForm={handleResetForm}
                   isAdminMode={isAdminMode}
                 />
@@ -2858,17 +2562,6 @@ export default function App() {
         isOpen={showResetModal}
         onClose={() => setShowResetModal(false)}
         onConfirm={confirmResetForm}
-      />
-
-      {/* Delete Draft Confirmation Modal */}
-      <ResetConfirmModal
-        isOpen={showDeleteDraftModal}
-        onClose={() => setShowDeleteDraftModal(false)}
-        onConfirm={confirmDeleteDraft}
-        title="Hapus Draft & Mulai Baru?"
-        subtitle="Konfirmasi penghapusan draft di HP ini"
-        description="Draft lokal (draft_ghpr_sananwetan) dan seluruh isian formulir saat ini akan dihapus permanen. Formulir akan kembali kosong pada Bagian 1."
-        confirmLabel="Ya, Hapus Draft"
       />
 
       {/* Json Preview Modal */}
