@@ -20,6 +20,7 @@ import {
 import { PatientMonitoringItem, UserAccessProfile } from "../types";
 import { calculateObservationDay, parseChronologicalLogs } from "../lib/patientMonitoring";
 import { evaluatePatientCorrectionAccess, formatShortIndoDate } from "../lib/correctionWindow";
+import { getPatientDataQualityIssues } from "../lib/dataQualityChecks";
 
 interface PatientDetailModalProps {
   isOpen: boolean;
@@ -43,6 +44,7 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
   if (!isOpen || !patient) return null;
 
   const access = evaluatePatientCorrectionAccess(patient, currentUser);
+  const dataQuality = getPatientDataQualityIssues(patient);
 
   const handlePrint = () => {
     if (onPrintPatientCase) {
@@ -167,6 +169,21 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
                     Terakhir dikoreksi oleh <strong className="text-slate-900">{access.lastCorrection.by}</strong> ({access.lastCorrection.role}) • {access.lastCorrection.at}
                   </span>
                 )}
+              </div>
+            )}
+
+            {/* Penanda Informasional: Perlu Cek Data (tidak mengubah kategori statistik) */}
+            {dataQuality.needsCheck && (
+              <div className="w-full pt-3 mt-1 border-t border-amber-200/80 space-y-1.5">
+                <span className="inline-flex items-center gap-1.5 w-fit px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">
+                  <AlertTriangle size={12} className="shrink-0 text-amber-700" />
+                  <span>Perlu Cek Data</span>
+                </span>
+                <ul className="list-disc list-inside text-[11.5px] text-amber-900 space-y-0.5 leading-snug">
+                  {dataQuality.reasons.map((reason, idx) => (
+                    <li key={idx}>{reason}</li>
+                  ))}
+                </ul>
               </div>
             )}
           </div>

@@ -47,7 +47,10 @@ import {
   deletePatientById,
   canUserDeleteCases,
   pullAllCloudData,
-  upsertPatient
+  upsertPatient,
+  classifyPatientMonitoring,
+  computePatientMonitoringStats,
+  getPatientAnimalCondition
 } from "../lib/patientMonitoring";
 import {
   addDaysToYmd,
@@ -63,6 +66,7 @@ import {
 import { sendToAppsScript, DEFAULT_WEB_APP_URL } from "../lib/googleSheets";
 import { addToOfflineQueue, isAppOnline } from "../lib/offlineSyncService";
 import { checkPatientNotificationBadge } from "../lib/notificationService";
+import { getPatientDataQualityIssues } from "../lib/dataQualityChecks";
 import { PatientUpdateModal } from "./PatientUpdateModal";
 import { PatientDetailModal } from "./PatientDetailModal";
 import { DeletePatientConfirmModal } from "./DeletePatientConfirmModal";
@@ -116,6 +120,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [isProfilePanelOpen, setIsProfilePanelOpen] = useState<boolean>(false);
   const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
+  const [expandedDataCheckId, setExpandedDataCheckId] = useState<string | null>(null);
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState<boolean>(false);
   const [isIncompleteOpen, setIsIncompleteOpen] = useState<boolean>(() => {
     if (typeof window !== "undefined" && window.innerWidth < 640) return false;
@@ -326,7 +331,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     };
   };
 
-  // Helper klasifikasi kondisi hewan (mati/positif/sakit/hilang tidak boleh tampil sebagai Selesai Observasi Aman)
+  // Helper presentasi badge kondisi hewan (klasifikasi tunggal dari patientMonitoring.ts)
   const getAnimalConditionInfo = (
     p: PatientMonitoringItem
   ): {
@@ -336,49 +341,25 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     barClassName: string;
     isAbnormal: boolean;
   } => {
-    const combined = `${p.statusHewanObservasi || ""} ${p.kondisiHewan || ""}`.toLowerCase();
-    if (combined.includes("positif") || /\bfat\b/.test(combined)) {
+    const info = getPatientAnimalCondition(p);
+    if (info.kind === "positif" || info.kind === "mati") {
       return {
-        kind: "positif",
-        label: "Positif Rabies",
+        ...info,
         className: "bg-rose-100 text-rose-900 border-rose-300",
-        barClassName: "bg-rose-600",
-        isAbnormal: true
+        barClassName: "bg-rose-600"
       };
     }
-    if (combined.includes("mati") || combined.includes("meninggal")) {
+    if (info.kind === "hilang" || info.kind === "sakit") {
       return {
-        kind: "mati",
-        label: "Hewan Mati dalam Observasi",
-        className: "bg-rose-100 text-rose-900 border-rose-300",
-        barClassName: "bg-rose-600",
-        isAbnormal: true
-      };
-    }
-    if (combined.includes("hilang") || combined.includes("kabur") || combined.includes("tidak ditemukan") || combined.includes("lari")) {
-      return {
-        kind: "hilang",
-        label: "Hewan Hilang",
+        ...info,
         className: "bg-amber-100 text-amber-900 border-amber-300",
-        barClassName: "bg-amber-500",
-        isAbnormal: true
-      };
-    }
-    if (combined.includes("sakit") || combined.includes("gejala") || combined.includes("agresif") || combined.includes("buas")) {
-      return {
-        kind: "sakit",
-        label: "Hewan Sakit",
-        className: "bg-amber-100 text-amber-900 border-amber-300",
-        barClassName: "bg-amber-500",
-        isAbnormal: true
+        barClassName: "bg-amber-500"
       };
     }
     return {
-      kind: "sehat",
-      label: "",
+      ...info,
       className: "",
-      barClassName: "",
-      isAbnormal: false
+      barClassName: ""
     };
   };
 
@@ -426,15 +407,6 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
       return d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
     }
     return raw.slice(0, 16);
-  };
-
-  // Predikat tunggal untuk Perlu Follow-up VAR === Filter Jatuh Tempo VAR / Hewan (khusus data lengkap)
-  const isDueVarOrAnimal = (p?: PatientMonitoringItem | null): boolean => {
-    if (!p || getIncompleteReasons(p).length > 0) return false;
-    const badge = checkPatientNotificationBadge(p);
-    if (badge.isDue) return true;
-    const animalInfo = getAnimalConditionInfo(p);
-    return animalInfo.isAbnormal && p.statusPemantauan !== "Selesai Observasi (14 Hari)";
   };
 
   const getPatientTimestamp = (p?: PatientMonitoringItem | null): number => {
@@ -616,61 +588,18 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     return formatPatientKelurahan(selectedKelurahanFilter);
   }, [selectedKelurahanFilter]);
 
-  // 3) Statistik dihitung STRICT dari completeRegionList (100% sinkron dengan chip & daftar utama)
-  const stats = useMemo(() => {
-    const safeList = Array.isArray(completeRegionList) ? completeRegionList : [];
-    const total = safeList.length;
-    const aktif = safeList.filter(
-      (p) => p?.statusPemantauan === "Dalam Pemantauan (Aktif)" && !getAnimalConditionInfo(p).isAbnormal
-    ).length;
-    const dueCount = safeList.filter((p) => isDueVarOrAnimal(p)).length;
-    const perluVar = dueCount;
-    const selesai = safeList.filter(
-      (p) => p?.statusPemantauan === "Selesai Observasi (14 Hari)" && !getAnimalConditionInfo(p).isAbnormal
-    ).length;
-    const newCount = safeList.filter((p) => checkPatientNotificationBadge(p).isNew).length;
-    const terkunci = safeList.filter((p) => {
-      const access = evaluatePatientCorrectionAccess(p, currentUser);
-      return !access.canEdit || (access.isExpired && !access.isUnlockedByAdmin);
-    }).length;
-    const incomplete = Array.isArray(incompleteRegionList) ? incompleteRegionList.length : 0;
+  // 3) Statistik tunggal dari patientMonitoring.ts (dipakai bersama oleh Dashboard Desktop, Bar HP, dan Chip Filter)
+  const stats = useMemo(
+    () =>
+      computePatientMonitoringStats(
+        completeRegionList,
+        Array.isArray(incompleteRegionList) ? incompleteRegionList.length : 0,
+        currentUser
+      ),
+    [completeRegionList, incompleteRegionList, currentUser]
+  );
 
-    return { total, aktif, perluVar, selesai, dueCount, newCount, terkunci, incomplete };
-  }, [completeRegionList, incompleteRegionList, currentUser]);
-
-  // 3b) Ringkasan khusus bar atas HP agar saling lepas: Total = Observasi + VAR Tempo + Selesai + Terkunci
-  const mobileSummary = useMemo(() => {
-    const safeList = Array.isArray(completeRegionList) ? completeRegionList : [];
-    let observasi = 0;
-    let varTempo = 0;
-    let selesai = 0;
-    let terkunci = 0;
-
-    for (const p of safeList) {
-      if (!p) continue;
-      const access = evaluatePatientCorrectionAccess(p, currentUser);
-      const isLocked = !access.canEdit || (access.isExpired && !access.isUnlockedByAdmin);
-      if (isLocked) {
-        terkunci += 1;
-      } else if (isDueVarOrAnimal(p)) {
-        varTempo += 1;
-      } else if (p.statusPemantauan === "Selesai Observasi (14 Hari)" && !getAnimalConditionInfo(p).isAbnormal) {
-        selesai += 1;
-      } else {
-        observasi += 1;
-      }
-    }
-
-    return {
-      total: safeList.length,
-      observasi,
-      varTempo,
-      selesai,
-      terkunci,
-    };
-  }, [completeRegionList, currentUser]);
-
-  // 4) Daftar utama yang ditampilkan (hanya dari completeRegionList, urut prioritas klinis 6 tingkat)
+  // 4) Daftar utama yang ditampilkan (memakai helper tunggal classifyPatientMonitoring)
   const displayedPatients = useMemo(() => {
     if (quickFilter === "incomplete") return [];
 
@@ -679,27 +608,20 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     if (statusFilter !== "Semua") {
       list = list.filter((p) => {
         if (statusFilter === "Selesai Observasi (14 Hari)") {
-          return p.statusPemantauan === statusFilter && !getAnimalConditionInfo(p).isAbnormal;
+          return classifyPatientMonitoring(p, currentUser).isSelesai;
         }
         return p.statusPemantauan === statusFilter;
       });
     }
 
     if (quickFilter === "due") {
-      list = list.filter((p) => isDueVarOrAnimal(p));
+      list = list.filter((p) => classifyPatientMonitoring(p, currentUser).isVarTempo);
     } else if (quickFilter === "aktif") {
-      list = list.filter(
-        (p) => p.statusPemantauan === "Dalam Pemantauan (Aktif)" && !getAnimalConditionInfo(p).isAbnormal
-      );
+      list = list.filter((p) => classifyPatientMonitoring(p, currentUser).isObservasi);
     } else if (quickFilter === "selesai") {
-      list = list.filter(
-        (p) => p.statusPemantauan === "Selesai Observasi (14 Hari)" && !getAnimalConditionInfo(p).isAbnormal
-      );
+      list = list.filter((p) => classifyPatientMonitoring(p, currentUser).isSelesai);
     } else if (quickFilter === "locked") {
-      list = list.filter((p) => {
-        const access = evaluatePatientCorrectionAccess(p, currentUser);
-        return !access.canEdit || (access.isExpired && !access.isUnlockedByAdmin);
-      });
+      list = list.filter((p) => classifyPatientMonitoring(p, currentUser).isTerkunci);
     } else if (quickFilter === "new") {
       list = list.filter((p) => checkPatientNotificationBadge(p).isNew);
     }
@@ -707,24 +629,22 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     const getPriorityMeta = (
       p: PatientMonitoringItem
     ): { rank: number; obsDay: number; isLate: number; ts: number } => {
-      const access = evaluatePatientCorrectionAccess(p, currentUser);
-      const obsDay = access.progressDays;
-      const animalInfo = getAnimalConditionInfo(p);
-      const badge = checkPatientNotificationBadge(p);
-      const isLate = (badge.dueLabel || "").includes("Terlambat") ? 0 : 1;
+      const cls = classifyPatientMonitoring(p, currentUser);
+      const obsDay = cls.progressDays;
+      const isLate = cls.varDueLabel.includes("Terlambat") ? 0 : 1;
       const ts = getPatientTimestamp(p);
 
       // (a) Hewan sakit, mati, positif, atau hilang/kabur dalam masa observasi
-      if (animalInfo.isAbnormal) {
+      if (cls.animalCondition.isAbnormal) {
         return { rank: 0, obsDay, isLate: 0, ts };
       }
       // (b) VAR jatuh tempo hari ini atau terlambat (data lengkap)
-      if (isDueVarOrAnimal(p)) {
+      if (cls.isVarTempo) {
         return { rank: 1, obsDay, isLate, ts };
       }
       // (e) Selesai Observasi & masih masa koreksi vs (f) Selesai & terkunci
-      if (p.statusPemantauan === "Selesai Observasi (14 Hari)") {
-        return { rank: access.isExpired ? 5 : 4, obsDay, isLate: 1, ts };
+      if (cls.isSelesai) {
+        return { rank: cls.access.isExpired ? 5 : 4, obsDay, isLate: 1, ts };
       }
       // (c) Observasi aktif hari ke-12 sampai 14
       if (obsDay >= 12 && obsDay <= 14) {
@@ -949,7 +869,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         )}
       </div>
 
-      {/* 2a. Mobile KPI Grid: 5 kolom saling lepas (Total = Observasi + VAR Tempo + Selesai + Terkunci) */}
+      {/* 2a. Mobile KPI Grid: 5 kolom dari helper tunggal patientMonitoring.ts (VAR Tempo & Terkunci dapat tumpang tindih) */}
       <div className="sm:hidden grid grid-cols-5 gap-1 w-full">
         <button
           type="button"
@@ -960,7 +880,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               : "bg-white text-slate-800 border-slate-200"
           }`}
         >
-          <span className="text-[22px] font-black leading-none tabular-nums">{mobileSummary.total}</span>
+          <span className="text-[22px] font-black leading-none tabular-nums">{stats.total}</span>
           <span
             className={`text-[12px] min-[390px]:text-[13px] font-bold tracking-[-0.02em] leading-[1.15] text-center whitespace-normal break-words max-w-full ${
               quickFilter === "all" && statusFilter === "Semua" ? "text-slate-200" : "text-slate-600"
@@ -979,7 +899,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               : "bg-blue-50/70 text-blue-700 border-blue-200"
           }`}
         >
-          <span className="text-[22px] font-black leading-none tabular-nums">{mobileSummary.observasi}</span>
+          <span className="text-[22px] font-black leading-none tabular-nums">{stats.observasi}</span>
           <span
             className={`text-[12px] min-[390px]:text-[13px] font-bold tracking-[-0.03em] leading-[1.15] text-center whitespace-normal break-normal max-w-full ${
               quickFilter === "aktif" ? "text-blue-100" : "text-blue-800"
@@ -998,7 +918,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               : "bg-amber-50/80 text-amber-700 border-amber-200"
           }`}
         >
-          <span className="text-[22px] font-black leading-none tabular-nums">{mobileSummary.varTempo}</span>
+          <span className="text-[22px] font-black leading-none tabular-nums">{stats.varTempo}</span>
           <span
             className={`text-[12px] min-[390px]:text-[13px] font-bold tracking-[-0.02em] leading-[1.15] text-center whitespace-normal max-w-full ${
               quickFilter === "due" ? "text-amber-100" : "text-amber-800"
@@ -1017,7 +937,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               : "bg-emerald-50/80 text-emerald-700 border-emerald-200"
           }`}
         >
-          <span className="text-[22px] font-black leading-none tabular-nums">{mobileSummary.selesai}</span>
+          <span className="text-[22px] font-black leading-none tabular-nums">{stats.selesai}</span>
           <span
             className={`text-[12px] min-[390px]:text-[13px] font-bold tracking-[-0.02em] leading-[1.15] text-center whitespace-normal max-w-full ${
               quickFilter === "selesai" ? "text-emerald-100" : "text-emerald-800"
@@ -1036,7 +956,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               : "bg-slate-100/90 text-slate-700 border-slate-300"
           }`}
         >
-          <span className="text-[22px] font-black leading-none tabular-nums">{mobileSummary.terkunci}</span>
+          <span className="text-[22px] font-black leading-none tabular-nums">{stats.terkunci}</span>
           <span
             className={`text-[12px] min-[390px]:text-[13px] font-bold tracking-[-0.02em] leading-[1.15] text-center whitespace-normal max-w-full ${
               quickFilter === "locked" ? "text-slate-200" : "text-slate-600"
@@ -1675,6 +1595,35 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                             <span>Dibuka s.d. {formatShortIndoDate(access.unlockInfo.untilYmd)}</span>
                           </div>
                         )}
+
+                        {(() => {
+                          const dq = getPatientDataQualityIssues(patient);
+                          if (!dq.needsCheck) return null;
+                          const isOpen = expandedDataCheckId === patient.id_kasus;
+                          return (
+                            <div className="max-w-[240px]">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedDataCheckId(isOpen ? null : patient.id_kasus);
+                                }}
+                                title={dq.reasons.join(" • ")}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold cursor-pointer transition"
+                              >
+                                <AlertTriangle size={10} className="shrink-0 text-amber-700" />
+                                <span>Perlu Cek Data</span>
+                              </button>
+                              {isOpen && (
+                                <ul className="mt-1 rounded-md border border-amber-200 bg-amber-50/90 px-2 py-1.5 text-[10.5px] text-amber-900 space-y-0.5 list-disc list-inside leading-snug">
+                                  {dq.reasons.map((r, idx) => (
+                                    <li key={idx}>{r}</li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Action Buttons */}
@@ -1946,13 +1895,46 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                     </div>
 
                     {/* Baris 2: Badge status klinis pada baris sendiri di bawah nama (tidak terpotong) */}
-                    <div className="mt-1">
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <span
                         className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[13px] font-bold border leading-snug whitespace-normal break-words max-w-full ${mobileBadgeClass}`}
                       >
                         {mobileBadgeText}
                       </span>
+                      {(() => {
+                        const dq = getPatientDataQualityIssues(patient);
+                        if (!dq.needsCheck) return null;
+                        const isOpen = expandedDataCheckId === patient.id_kasus;
+                        return (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedDataCheckId(isOpen ? null : patient.id_kasus);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-bold border bg-amber-50 text-amber-900 border-amber-300 leading-snug cursor-pointer"
+                            aria-expanded={isOpen}
+                          >
+                            <AlertTriangle size={12} className="shrink-0 text-amber-700" />
+                            <span>Perlu Cek Data</span>
+                          </button>
+                        );
+                      })()}
                     </div>
+                    {(() => {
+                      if (expandedDataCheckId !== patient.id_kasus) return null;
+                      const dq = getPatientDataQualityIssues(patient);
+                      if (!dq.needsCheck) return null;
+                      return (
+                        <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[13px] text-amber-900 leading-snug">
+                          <ul className="list-disc list-inside space-y-0.5">
+                            {dq.reasons.map((r, idx) => (
+                              <li key={idx}>{r}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })()}
 
                     {/* Baris 3: ID kasus minimal 13.5px monospace slate-600 */}
                     <div className="font-mono text-[13.5px] font-semibold text-slate-600 leading-[1.4] whitespace-normal break-all mt-1.5">

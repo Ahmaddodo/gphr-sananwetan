@@ -28,7 +28,9 @@ import { getWebAppUrl } from "./config";
 import {
   addDaysToYmd,
   applyCorrectionMetadata,
+  CorrectionAccessResult,
   diffDaysYmd,
+  evaluatePatientCorrectionAccess,
   extractCorrectionMetadata,
   getPatientIncidentDateYmd,
   getTodayWibYmd,
@@ -37,6 +39,7 @@ import {
   STATUS_SELESAI_OBSERVASI,
   stripCorrectionMetadataTags
 } from "./correctionWindow";
+import { checkPatientNotificationBadge } from "./notificationService";
 
 export const STORAGE_KEY_PATIENTS = "ghpr_patient_monitoring_data_v2";
 export const STORAGE_KEY_ACTIVE_USER = "ghpr_active_user_access_profile_v2";
@@ -3304,5 +3307,244 @@ export async function pullAllCloudData(webAppUrl?: string): Promise<{
     patientsCount: totalPatients,
     activeUserMissingInSync: officerRes.activeUserMissingInSync,
     sessionSyncWarning: officerRes.warningMessage
+  };
+}
+
+// ==========================================
+// SINGLE SOURCE OF TRUTH: KLASIFIKASI & STATISTIK PEMANTAUAN PASIEN
+// ==========================================
+
+export type AnimalConditionKind = "positif" | "mati" | "hilang" | "sakit" | "sehat";
+
+export interface AnimalConditionInfo {
+  kind: AnimalConditionKind;
+  label: string;
+  isAbnormal: boolean;
+}
+
+/**
+ * Klasifikasi kondisi hewan secara terpusat (tanpa styling UI).
+ * Hewan mati/positif/sakit/hilang tetap ditandai abnormal agar badge tetap tampil
+ * walaupun status pemantauan pasien sudah Selesai Observasi (14 Hari).
+ */
+export function getPatientAnimalCondition(
+  patient?: PatientMonitoringItem | null
+): AnimalConditionInfo {
+  const combined = `${patient?.statusHewanObservasi || ""} ${patient?.kondisiHewan || ""}`.toLowerCase();
+  if (combined.includes("positif") || /\bfat\b/.test(combined)) {
+    return { kind: "positif", label: "Positif Rabies", isAbnormal: true };
+  }
+  if (combined.includes("mati") || combined.includes("meninggal")) {
+    return { kind: "mati", label: "Hewan Mati dalam Observasi", isAbnormal: true };
+  }
+  if (
+    combined.includes("hilang") ||
+    combined.includes("kabur") ||
+    combined.includes("tidak ditemukan") ||
+    combined.includes("lari")
+  ) {
+    return { kind: "hilang", label: "Hewan Hilang", isAbnormal: true };
+  }
+  if (
+    combined.includes("sakit") ||
+    combined.includes("gejala") ||
+    combined.includes("agresif") ||
+    combined.includes("buas")
+  ) {
+    return { kind: "sakit", label: "Hewan Sakit", isAbnormal: true };
+  }
+  return { kind: "sehat", label: "", isAbnormal: false };
+}
+
+/**
+ * Mengecek apakah Status Pemantauan pasien sudah berstatus final / selesai.
+ * Mengikuti nilai Status Pemantauan di spreadsheet (termasuk "Selesai Observasi (14 Hari)"
+ * walaupun hewan hilang/mati).
+ */
+export function isPatientFinalMonitoringStatus(patient?: PatientMonitoringItem | null): boolean {
+  const status = String(patient?.statusPemantauan || "").trim();
+  return status === STATUS_SELESAI_OBSERVASI || status === "Meninggal Dunia (Kasus Rabies)";
+}
+
+/**
+ * Mengecek pengingat VAR Tempo secara terpusat:
+ * - Pasien belum selesai: dosis belum diberikan & bukan "Tidak Perlu" dengan tanggal <= hari ini (jatuh tempo/terlambat).
+ * - Pasien sudah Selesai: HANYA jika masih ada jadwal dosis berikutnya yang belum diberikan dengan tanggal >= hari ini.
+ */
+function getPendingVarDoseInfo(
+  patient: PatientMonitoringItem | null | undefined,
+  isSelesai: boolean,
+  todayYmd: string
+): { isVarTempo: boolean; dueLabel: string } {
+  const jadwal = patient?.jadwalVAR;
+  if (!jadwal) return { isVarTempo: false, dueLabel: "" };
+
+  const doses = [
+    { key: "Dosis 0", data: jadwal.dosis0 },
+    { key: "Dosis 3", data: jadwal.dosis3 },
+    { key: "Dosis 7", data: jadwal.dosis7 },
+    { key: "Dosis 21", data: jadwal.dosis21 }
+  ];
+
+  for (const d of doses) {
+    const status = String(d.data?.status || "").trim();
+    if (status === "Sudah Diberikan" || status === "Tidak Perlu") continue;
+    const doseYmd = parseRawDateToYmd(d.data?.tanggal ? String(d.data.tanggal) : null);
+    if (!doseYmd) continue;
+
+    // diff = doseYmd - todayYmd (negatif = terlambat, 0 = hari ini, positif = akan datang)
+    const diff = diffDaysYmd(todayYmd, doseYmd);
+
+    if (!isSelesai) {
+      if (diff <= 0) {
+        return {
+          isVarTempo: true,
+          dueLabel:
+            diff === 0
+              ? `Jatuh Tempo Hari Ini (${d.key})`
+              : `Terlambat ${Math.abs(diff)} hari (${d.key})`
+        };
+      }
+    } else if (diff >= 0) {
+      return {
+        isVarTempo: true,
+        dueLabel:
+          diff === 0
+            ? `Jatuh Tempo Hari Ini (${d.key})`
+            : `Jadwal VAR Berikutnya (${d.key})`
+      };
+    }
+  }
+
+  return { isVarTempo: false, dueLabel: "" };
+}
+
+export interface PatientMonitoringClassification {
+  primaryCategory: "Observasi" | "Selesai" | "Lainnya";
+  isObservasi: boolean;
+  isSelesai: boolean;
+  isVarTempo: boolean;
+  isTerkunci: boolean;
+  elapsedDays: number | null;
+  progressDays: number;
+  varDueLabel: string;
+  animalCondition: AnimalConditionInfo;
+  access: CorrectionAccessResult;
+}
+
+/**
+ * Klasifikasi tunggal (single source of truth) untuk setiap pasien:
+ * - Observasi: Status Pemantauan belum selesai, masih dalam masa 14 hari, belum ada kesimpulan akhir.
+ *   Hewan hilang/mati yang masih dalam 14 hari tetap Observasi.
+ * - Selesai: Status Pemantauan "Selesai Observasi (14 Hari)" (atau kesimpulan akhir lainnya),
+ *   termasuk bila hewan hilang/mati.
+ * - VAR Tempo: Pengingat jadwal VAR (boleh tumpang tindih dengan Observasi).
+ *   Pasien Selesai tidak dihitung VAR Tempo kecuali masih ada jadwal VAR berikutnya (>= hari ini).
+ * - Terkunci: Status hak edit dari correctionWindow.ts (bukan status klinis; boleh tumpang tindih).
+ */
+export function classifyPatientMonitoring(
+  patient: PatientMonitoringItem | null | undefined,
+  currentUser: UserAccessProfile | null | undefined,
+  now: Date = new Date()
+): PatientMonitoringClassification {
+  const todayYmd = getTodayWibYmd(now);
+  const access = evaluatePatientCorrectionAccess(patient, currentUser, now);
+  const animalCondition = getPatientAnimalCondition(patient);
+  const isSelesai = isPatientFinalMonitoringStatus(patient);
+  const elapsedDays = access.incidentYmd ? diffDaysYmd(access.incidentYmd, todayYmd) : null;
+  const isWithinObservationWindow = elapsedDays !== null && elapsedDays <= OBSERVATION_DAYS;
+  const isObservasi = !isSelesai && isWithinObservationWindow;
+  const isTerkunci = !access.canEdit || (access.isExpired && !access.isUnlockedByAdmin);
+  const { isVarTempo, dueLabel } = getPendingVarDoseInfo(patient, isSelesai, todayYmd);
+
+  const primaryCategory: PatientMonitoringClassification["primaryCategory"] = isSelesai
+    ? "Selesai"
+    : isObservasi
+    ? "Observasi"
+    : "Lainnya";
+
+  return {
+    primaryCategory,
+    isObservasi,
+    isSelesai,
+    isVarTempo,
+    isTerkunci,
+    elapsedDays,
+    progressDays: access.progressDays,
+    varDueLabel: dueLabel,
+    animalCondition,
+    access
+  };
+}
+
+export interface PatientMonitoringStats {
+  total: number;
+  observasi: number;
+  selesai: number;
+  varTempo: number;
+  terkunci: number;
+  lainnya: number;
+  lainnyaNames: string[];
+  // Alias agar Dashboard Desktop, Bar HP, dan Chip Filter memakai angka tunggal yang identik
+  aktif: number;
+  perluVar: number;
+  dueCount: number;
+  newCount: number;
+  incomplete: number;
+}
+
+/**
+ * Menghitung statistik ringkasan pasien lengkap dari satu fungsi terpusat.
+ * Total = observasi + selesai + lainnya.
+ * varTempo dan terkunci dapat tumpang tindih dengan observasi / selesai.
+ */
+export function computePatientMonitoringStats(
+  completePatients: PatientMonitoringItem[] | null | undefined,
+  incompleteCount: number,
+  currentUser: UserAccessProfile | null | undefined,
+  now: Date = new Date()
+): PatientMonitoringStats {
+  const safeList = Array.isArray(completePatients) ? completePatients.filter(Boolean) : [];
+  let observasi = 0;
+  let selesai = 0;
+  let varTempo = 0;
+  let terkunci = 0;
+  let newCount = 0;
+  const lainnyaNames: string[] = [];
+
+  for (const p of safeList) {
+    const cls = classifyPatientMonitoring(p, currentUser, now);
+    if (cls.isObservasi) {
+      observasi += 1;
+    } else if (cls.isSelesai) {
+      selesai += 1;
+    } else {
+      lainnyaNames.push(p.namaKorban || p.id_kasus || "Tanpa Nama");
+    }
+
+    if (cls.isVarTempo) {
+      varTempo += 1;
+    }
+    if (cls.isTerkunci) {
+      terkunci += 1;
+    }
+    if (checkPatientNotificationBadge(p).isNew) {
+      newCount += 1;
+    }
+  }
+
+  return {
+    total: safeList.length,
+    observasi,
+    selesai,
+    varTempo,
+    terkunci,
+    lainnya: lainnyaNames.length,
+    lainnyaNames,
+    aktif: observasi,
+    perluVar: varTempo,
+    dueCount: varTempo,
+    newCount,
+    incomplete: Math.max(0, Number(incompleteCount) || 0)
   };
 }
