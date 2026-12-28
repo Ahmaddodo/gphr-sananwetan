@@ -78,8 +78,10 @@ function getLocalDateString(d: Date = new Date()): string {
 function getDaysDiff(targetDateStr: string, todayStr: string): number | null {
   if (!targetDateStr) return null;
   try {
-    const t = new Date(targetDateStr.slice(0, 10)).getTime();
-    const now = new Date(todayStr.slice(0, 10)).getTime();
+    const targetClean = String(targetDateStr).slice(0, 10);
+    const todayClean = String(todayStr || "").slice(0, 10);
+    const t = new Date(targetClean).getTime();
+    const now = new Date(todayClean).getTime();
     if (isNaN(t) || isNaN(now)) return null;
     return Math.round((t - now) / (1000 * 60 * 60 * 24));
   } catch {
@@ -91,7 +93,8 @@ function getDaysDiff(targetDateStr: string, todayStr: string): number | null {
 export function formatFriendlyDate(dateStr: string): string {
   if (!dateStr) return "-";
   try {
-    const parts = dateStr.slice(0, 10).split("-");
+    const safeDate = String(dateStr);
+    const parts = safeDate.slice(0, 10).split("-");
     if (parts.length === 3) {
       const day = parts[2];
       const monthIndex = parseInt(parts[1], 10) - 1;
@@ -102,8 +105,9 @@ export function formatFriendlyDate(dateStr: string): string {
       ];
       return `${day} ${months[monthIndex] || parts[1]} ${year}`;
     }
+    return safeDate;
   } catch {}
-  return dateStr;
+  return String(dateStr);
 }
 
 /**
@@ -113,7 +117,7 @@ export function computeAppNotifications(
   patients: PatientMonitoringItem[],
   currentUser?: UserAccessProfile | null
 ): AppNotification[] {
-  if (!patients || patients.length === 0) return [];
+  if (!Array.isArray(patients) || patients.length === 0) return [];
 
   const todayStr = getLocalDateString();
   const readIds = getReadNotificationIds();
@@ -121,20 +125,30 @@ export function computeAppNotifications(
 
   // Filter pasien sesuai hak akses wilayah jika bukan koordinator/admin
   const scopedPatients = patients.filter((p) => {
+    if (!p || typeof p !== "object") return false;
     if (!currentUser) return true;
     if (!currentUser.isKoordinator && currentUser.kelurahan && currentUser.kelurahan !== "Semua") {
-      return p.kelurahan.toLowerCase() === currentUser.kelurahan.toLowerCase();
+      return (
+        String(p.kelurahan || "").toLowerCase() ===
+        String(currentUser.kelurahan || "").toLowerCase()
+      );
     }
     return true;
   });
 
   scopedPatients.forEach((patient) => {
+    const patientId = String(patient.id_kasus || "");
+    const patientName = String(patient.namaKorban || "Pasien");
+    const patientKel = String(patient.kelurahan || "");
+    const hewanStatus = String(patient.statusHewanObservasi || "");
+
     // ----------------------------------------------------
     // 1. NOTIFIKASI PASIEN BARU DITAMBAHKAN
     // ----------------------------------------------------
     // Pasien baru dianggap baru jika disubmit dalam 3 hari terakhir atau memiliki flag khusus
     let isNewPatient = false;
-    const submitTime = patient.timestamp_submit || patient.waktuKejadian;
+    const rawSubmitTime = patient.timestamp_submit || patient.waktuKejadian;
+    const submitTime = rawSubmitTime ? String(rawSubmitTime) : "";
     if (submitTime) {
       // Parse tanggal submit
       let submitDateStr = "";
@@ -157,16 +171,16 @@ export function computeAppNotifications(
     }
 
     if (isNewPatient) {
-      const notifId = `notif-new-${patient.id_kasus}`;
+      const notifId = `notif-new-${patientId}`;
       notifications.push({
         id: notifId,
         type: "new_patient",
-        title: `Pasien Baru Ditambahkan: ${patient.namaKorban}`,
-        message: `Kasus baru di Kel. ${patient.kelurahan} (${patient.spesiesHPR}, luka di ${patient.lokasiLuka || "tubuh"}). Siap dilakukan pemantauan.`,
-        patientId: patient.id_kasus,
-        patientName: patient.namaKorban,
-        kelurahan: patient.kelurahan,
-        timestamp: patient.timestamp_submit || "Baru saja",
+        title: `Pasien Baru Ditambahkan: ${patientName}`,
+        message: `Kasus baru di Kel. ${patientKel} (${patient.spesiesHPR || "HPR"}, luka di ${patient.lokasiLuka || "tubuh"}). Siap dilakukan pemantauan.`,
+        patientId,
+        patientName,
+        kelurahan: patientKel,
+        timestamp: submitTime || "Baru saja",
         isRead: readIds.includes(notifId),
         urgency: "info",
         actionType: "open_detail"
@@ -286,19 +300,19 @@ export function computeAppNotifications(
 
       // Kasus hewannya mati/positif tapi pemantauan belum di-update
       if (
-        patient.statusHewanObservasi.includes("Mati") ||
-        patient.statusHewanObservasi.includes("Positif") ||
-        patient.statusHewanObservasi.includes("Kabur")
+        hewanStatus.includes("Mati") ||
+        hewanStatus.includes("Positif") ||
+        hewanStatus.includes("Kabur")
       ) {
-        const notifId = `notif-urgent-hpr-${patient.id_kasus}`;
+        const notifId = `notif-urgent-hpr-${patientId}`;
         notifications.push({
           id: notifId,
           type: "urgent_case",
-          title: `🚨 Kasus Khusus HPR (${patient.statusHewanObservasi}): ${patient.namaKorban}`,
-          message: `Hewan ${patient.spesiesHPR} berstatus '${patient.statusHewanObservasi}'. Pastikan pasien menerima VAR/SAR lengkap dan koordinasikan dengan Dinas Peternakan.`,
-          patientId: patient.id_kasus,
-          patientName: patient.namaKorban,
-          kelurahan: patient.kelurahan,
+          title: `🚨 Kasus Khusus HPR (${hewanStatus}): ${patientName}`,
+          message: `Hewan ${patient.spesiesHPR || "HPR"} berstatus '${hewanStatus}'. Pastikan pasien menerima VAR/SAR lengkap dan koordinasikan dengan Dinas Peternakan.`,
+          patientId,
+          patientName,
+          kelurahan: patientKel,
           timestamp: patient.lastUpdated || "Perlu Tindakan",
           isRead: readIds.includes(notifId),
           urgency: "urgent",
@@ -326,18 +340,22 @@ export function computeAppNotifications(
 }
 
 // Helper periksa apakah ada pasien yang jatuh tempo atau baru
-export function checkPatientNotificationBadge(patient: PatientMonitoringItem): {
+export function checkPatientNotificationBadge(patient?: PatientMonitoringItem | null): {
   isDue: boolean;
   isNew: boolean;
   dueLabel?: string;
 } {
+  if (!patient || typeof patient !== "object") {
+    return { isDue: false, isNew: false, dueLabel: "" };
+  }
   const todayStr = getLocalDateString();
   let isDue = false;
   let isNew = false;
   let dueLabel = "";
 
   // Cek pasien baru
-  const submitTime = patient.timestamp_submit || patient.waktuKejadian;
+  const rawSubmitTime = patient.timestamp_submit || patient.waktuKejadian;
+  const submitTime = rawSubmitTime ? String(rawSubmitTime) : "";
   if (submitTime) {
     let submitDateStr = "";
     if (submitTime.includes("/")) {
@@ -367,7 +385,7 @@ export function checkPatientNotificationBadge(patient: PatientMonitoringItem): {
 
     for (const d of doses) {
       if (d.data?.tanggal && d.data.status !== "Sudah Diberikan" && d.data.status !== "Tidak Perlu") {
-        const diff = getDaysDiff(d.data.tanggal, todayStr);
+        const diff = getDaysDiff(String(d.data.tanggal), todayStr);
         if (diff !== null && diff <= 0) {
           isDue = true;
           dueLabel = diff === 0 ? `Jatuh Tempo Hari Ini (${d.key})` : `Terlambat ${Math.abs(diff)} hari (${d.key})`;
@@ -379,7 +397,7 @@ export function checkPatientNotificationBadge(patient: PatientMonitoringItem): {
 
   // Cek Observasi 14 hari jatuh tempo
   if (!isDue && patient.statusPemantauan === "Dalam Pemantauan (Aktif)" && patient.tglSelesaiObservasi) {
-    const diff = getDaysDiff(patient.tglSelesaiObservasi, todayStr);
+    const diff = getDaysDiff(String(patient.tglSelesaiObservasi), todayStr);
     if (diff !== null && diff <= 0) {
       isDue = true;
       dueLabel = "Observasi 14 Hari Selesai";

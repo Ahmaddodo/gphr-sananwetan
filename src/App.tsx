@@ -423,21 +423,8 @@ export default function App() {
   const [targetNotificationPatientId, setTargetNotificationPatientId] = useState<string | null>(null);
   const [targetNotificationAction, setTargetNotificationAction] = useState<"update_var" | "open_detail" | "update_log" | null>(null);
 
-  // Otomatis sinkronisasi data publik dari Google Sheets saat aplikasi pertama kali dibuka
-  useEffect(() => {
-    const syncInitialPublicData = async () => {
-      try {
-        await Promise.allSettled([
-          syncOfficerProfilesFromGoogleSheets(),
-          syncPatientsFromGoogleSheets()
-        ]);
-        setPatientsList(getAllPatients());
-      } catch (err) {
-        console.warn("Public initial sync notice:", err);
-      }
-    };
-    syncInitialPublicData();
-  }, []);
+  // Cegah duplikasi sync saat mount (ditangani tunggal oleh pullAllCloudData di bawah)
+  const startupSyncRanRef = useRef<boolean>(false);
 
   useEffect(() => {
     const handleOfficersSync = () => {
@@ -530,7 +517,9 @@ export default function App() {
   }, [webAppUrl]);
 
   useEffect(() => {
-    // Jalankan sinkronisasi cloud otomatis saat aplikasi pertama kali dimuat (tidak pernah logout)
+    if (startupSyncRanRef.current) return;
+    startupSyncRanRef.current = true;
+    // Jalankan sinkronisasi cloud otomatis satu kali saat aplikasi pertama kali dimuat (tidak pernah logout)
     pullAllCloudData(webAppUrl)
       .then((res) => {
         handleRefreshPatients();
@@ -556,15 +545,20 @@ export default function App() {
   // Sistem Notifikasi Pemantauan Pasien & Jatuh Tempo VAR
   const monitoringNotifications = useMemo(() => {
     if (!currentUser) return [];
-    return computeAppNotifications(patientsList, currentUser);
+    const safeList = Array.isArray(patientsList) ? patientsList : [];
+    return computeAppNotifications(safeList, currentUser);
   }, [patientsList, currentUser]);
 
   const dueNotificationCount = useMemo(() => {
     if (!currentUser) return 0;
-    return patientsList.filter((p) => {
+    const safeList = Array.isArray(patientsList) ? patientsList : [];
+    return safeList.filter((p) => {
       if (!isValidStatsRecord(p)) return false;
       if (!currentUser.isKoordinator && currentUser.kelurahan !== "Semua") {
-        if ((p.kelurahan || "").toLowerCase() !== (currentUser.kelurahan || "").toLowerCase()) {
+        if (
+          String(p?.kelurahan || "").toLowerCase() !==
+          String(currentUser.kelurahan || "").toLowerCase()
+        ) {
           return false;
         }
       }
@@ -2036,12 +2030,17 @@ export default function App() {
           activeTab={activeTab}
           setActiveTab={handleSwitchTab}
           activePatientCount={
-            patientsList.filter((p) =>
-              !currentUser || currentUser.isKoordinator
-                ? p.statusPemantauan === "Dalam Pemantauan (Aktif)"
-                : p.kelurahan.toLowerCase() === currentUser.kelurahan.toLowerCase() &&
-                  p.statusPemantauan === "Dalam Pemantauan (Aktif)"
-            ).length
+            (Array.isArray(patientsList) ? patientsList : []).filter((p) => {
+              if (!p || typeof p !== "object") return false;
+              if (!currentUser || currentUser.isKoordinator) {
+                return p.statusPemantauan === "Dalam Pemantauan (Aktif)";
+              }
+              return (
+                String(p.kelurahan || "").toLowerCase() ===
+                  String(currentUser.kelurahan || "").toLowerCase() &&
+                p.statusPemantauan === "Dalam Pemantauan (Aktif)"
+              );
+            }).length
           }
           userProfile={currentUser}
           editingCaseId={editingCaseId}
@@ -2195,7 +2194,7 @@ export default function App() {
               onNewInputCase={handleStartNewPatientInput}
               onEditFullFormCase={handleOpenPatientFullFormEdit}
               onPrintPatientCase={handleOpenPatientPdfPrint}
-              onOpenLoginModal={currentUser.username.toLowerCase() === "admin" || currentUser.role === "admin" ? () => setShowLoginModal(true) : undefined}
+              onOpenLoginModal={String(currentUser?.username || "").toLowerCase() === "admin" || currentUser?.role === "admin" ? () => setShowLoginModal(true) : undefined}
               onLogout={handleLogout}
               onOpenSettings={isAdminMode ? () => {
                 setAdminSettingsSubTab("accounts");
@@ -2305,7 +2304,7 @@ export default function App() {
                 <h2 className="ghpr-form-title text-[20px] leading-snug md:text-lg font-bold text-slate-900 tracking-tight">
                   Form Penyelidikan Epidemiologi GHPR
                 </h2>
-                <p className="text-[13px] md:text-xs font-medium text-slate-600 mt-0.5 leading-snug">
+                <p className="text-[14px] md:text-xs font-medium text-slate-600 mt-0.5 leading-snug">
                   {editingCaseId
                     ? "Mode Edit Kasus — Lengkapi seluruh isian bertanda bintang (*) pada 7 bagian sebelum menyimpan pembaruan."
                     : isEffectiveFlexibleMode
@@ -2318,7 +2317,7 @@ export default function App() {
               {missingCoreFields.length > 0 && !editingCaseId && (
                 <div
                   role="alert"
-                  className="rounded-[12px] border border-rose-300 bg-rose-50 px-3.5 py-3 text-[13px] md:text-xs text-rose-800 space-y-2 shadow-2xs"
+                  className="rounded-[12px] border border-rose-300 bg-rose-50 px-3.5 py-3 text-[14px] md:text-xs text-rose-800 space-y-2 shadow-2xs"
                 >
                   <div className="flex items-start gap-2 font-semibold">
                     <TriangleAlert size={16} className="shrink-0 mt-0.5 text-rose-600" />
@@ -2332,10 +2331,10 @@ export default function App() {
                         key={`top-${String(item.key)}`}
                         type="button"
                         onClick={() => handleJumpToMissingField(item)}
-                        className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-white hover:bg-rose-100 text-rose-800 px-2 py-1 text-[11px] font-bold transition cursor-pointer"
+                        className="min-h-[40px] md:min-h-0 inline-flex items-center gap-1 rounded-md border border-rose-300 bg-white hover:bg-rose-100 text-rose-800 px-2.5 py-1 text-[13px] md:text-[11px] font-bold transition cursor-pointer"
                       >
                         <span>{item.label}</span>
-                        <span className="text-[10px] font-medium text-rose-500">(Bag. {item.sectionId})</span>
+                        <span className="text-[12.5px] md:text-[10px] font-medium text-rose-600 md:text-rose-500">(Bag. {item.sectionId})</span>
                       </button>
                     ))}
                   </div>
@@ -2381,7 +2380,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleCancelEdit}
-                        className="ghpr-touch-btn inline-flex items-center justify-center gap-1.5 rounded-[10px] md:rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-3.5 py-2.5 text-xs font-bold text-amber-900 transition cursor-pointer"
+                        className="ghpr-touch-btn inline-flex items-center justify-center gap-1.5 rounded-[10px] md:rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-3.5 py-2.5 text-[15px] md:text-xs font-bold text-amber-900 transition cursor-pointer"
                         title="Batalkan proses edit dan kembali ke daftar pasien dipantau"
                       >
                         <X size={15} /> Batal Edit
@@ -2390,7 +2389,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleResetForm}
-                        className="ghpr-touch-btn inline-flex items-center justify-center gap-1.5 rounded-[10px] md:rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3.5 py-2.5 text-xs font-bold text-rose-700 transition cursor-pointer"
+                        className="ghpr-touch-btn inline-flex items-center justify-center gap-1.5 rounded-[10px] md:rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3.5 py-2.5 text-[15px] md:text-xs font-bold text-rose-700 transition cursor-pointer"
                         title="Kosongkan seluruh isian formulir"
                       >
                         <RotateCcw size={15} /> Reset Form

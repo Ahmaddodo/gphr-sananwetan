@@ -147,21 +147,21 @@ export const PertolonganPertamaSelector: React.FC<PertolonganPertamaSelectorProp
           {showAsterisk && (
             <span className="text-red-600 md:text-rose-500 font-bold ml-0.5 text-sm leading-none" title="Pilihan Tindakan">*</span>
           )}
-          <span className="md:ml-1 text-[11px] font-medium md:font-normal text-emerald-800 md:text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 normal-case tracking-normal">
+          <span className="md:ml-1 text-[13px] md:text-[11px] font-medium md:font-normal text-emerald-800 md:text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 normal-case tracking-normal">
             Dapat memilih lebih dari satu
           </span>
         </label>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-[14px] md:text-xs flex-wrap">
           {selectedIds.size > 0 && (
-            <span className="font-semibold text-emerald-700 text-[12px] md:text-[11px]">
+            <span className="font-semibold text-emerald-700 text-[14px] md:text-[11px]">
               {selectedIds.size} Tindakan Dipilih
             </span>
           )}
           <button
             type="button"
             onClick={handleSelectAll}
-            className="min-h-[40px] md:min-h-0 px-2 md:px-0 inline-flex items-center text-[13px] md:text-[11px] text-blue-700 md:text-blue-600 hover:text-blue-800 font-semibold md:font-medium underline underline-offset-2 cursor-pointer"
+            className="min-h-[44px] md:min-h-0 px-2 md:px-0 inline-flex items-center text-[14px] md:text-[11px] text-blue-700 md:text-blue-600 hover:text-blue-800 font-semibold md:font-medium underline underline-offset-2 cursor-pointer"
           >
             Pilih Semua
           </button>
@@ -169,7 +169,7 @@ export const PertolonganPertamaSelector: React.FC<PertolonganPertamaSelectorProp
           <button
             type="button"
             onClick={handleClear}
-            className="min-h-[40px] md:min-h-0 px-2 md:px-0 inline-flex items-center gap-1 text-[13px] md:text-[11px] text-slate-700 md:text-slate-500 hover:text-slate-900 md:hover:text-slate-700 cursor-pointer"
+            className="min-h-[44px] md:min-h-0 px-2 md:px-0 inline-flex items-center gap-1 text-[14px] md:text-[11px] text-slate-700 md:text-slate-500 hover:text-slate-900 md:hover:text-slate-700 cursor-pointer"
           >
             <RotateCcw size={12} />
             Kosongkan
@@ -203,7 +203,7 @@ export const PertolonganPertamaSelector: React.FC<PertolonganPertamaSelectorProp
                     {opt.label}
                   </span>
                   <span
-                    className={`text-[11px] md:text-[10px] px-1.5 py-0.5 rounded font-semibold md:font-medium ${
+                    className={`text-[13px] md:text-[10px] px-2 md:px-1.5 py-0.5 rounded font-semibold md:font-medium ${
                       isChecked
                         ? "bg-emerald-200/80 text-emerald-950 md:text-emerald-900 font-semibold"
                         : "bg-slate-100 text-slate-700 md:text-slate-500"
@@ -212,7 +212,7 @@ export const PertolonganPertamaSelector: React.FC<PertolonganPertamaSelectorProp
                     {opt.tag}
                   </span>
                 </div>
-                <p className="text-[13px] md:text-[11px] text-slate-700 md:text-slate-500 leading-snug mt-1">
+                <p className="text-[14px] md:text-[11px] text-slate-700 md:text-slate-500 leading-snug mt-1">
                   {opt.desc}
                 </p>
               </div>
@@ -222,8 +222,8 @@ export const PertolonganPertamaSelector: React.FC<PertolonganPertamaSelectorProp
       </div>
 
       {/* Preview Nilai yang Tersimpan */}
-      <div className="mt-0.5 px-3 py-2 md:py-1.5 rounded-[10px] md:rounded-lg bg-slate-50 border border-slate-200/80 flex flex-col md:flex-row md:items-center md:justify-between gap-1 text-xs text-slate-700 md:text-slate-600">
-        <span className="text-[12px] md:text-[11px] text-slate-600 md:text-slate-500">Tercatat di Sistem & Spreadsheet:</span>
+      <div className="mt-0.5 px-3 py-2 md:py-1.5 rounded-[10px] md:rounded-lg bg-slate-50 border border-slate-200/80 flex flex-col md:flex-row md:items-center md:justify-between gap-1 text-[14px] md:text-xs text-slate-700 md:text-slate-600">
+        <span className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500">Tercatat di Sistem & Spreadsheet:</span>
         <span className="font-semibold text-slate-900 md:text-slate-800 break-words md:truncate md:ml-2 md:text-right">
           {value && value !== "-" ? value : "Belum ada tindakan dipilih"}
         </span>

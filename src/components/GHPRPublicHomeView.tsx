@@ -165,7 +165,7 @@ const renderPiePercentLabel = (props: {
 };
 
 export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
-  patientsList,
+  patientsList = [],
   currentUser,
   onOpenLogin,
   onNavigateToMonitoring,
@@ -193,14 +193,15 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
 
   // Saring record kosong / diawali TEST agar tidak masuk ke statistik & infografis publik
   const validPublicPatients = useMemo(() => {
-    return patientsList.filter((p) => isValidStatsRecord(p));
+    const safePatients = Array.isArray(patientsList) ? patientsList : [];
+    return safePatients.filter((p) => p && typeof p === "object" && isValidStatsRecord(p));
   }, [patientsList]);
 
   // Tanggal data terbaru untuk label "Data terakhir diperbarui"
   const lastUpdatedLabel = useMemo(() => {
     let latest: Date | null = null;
     validPublicPatients.forEach((p) => {
-      const dt = parseDateValue(p.tanggalKejadian || p.waktuKejadian || "");
+      const dt = parseDateValue(p?.tanggalKejadian || p?.waktuKejadian || "");
       if (dt && (!latest || dt.getTime() > latest.getTime())) {
         latest = dt;
       }
@@ -212,7 +213,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
   const availableYears = useMemo(() => {
     const yearsSet = new Set<string>();
     validPublicPatients.forEach((p) => {
-      const dateStr = p.tanggalKejadian || p.waktuKejadian || "";
+      const dateStr = String(p?.tanggalKejadian || p?.waktuKejadian || "");
       if (dateStr) {
         const year = dateStr.slice(0, 4);
         if (/^\d{4}$/.test(year)) {
@@ -226,11 +227,11 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
   // Data terfilter berdasarkan tahun dan kelurahan
   const filteredPatients = useMemo(() => {
     return validPublicPatients.filter((p) => {
-      const dateStr = p.tanggalKejadian || p.waktuKejadian || "";
+      const dateStr = String(p?.tanggalKejadian || p?.waktuKejadian || "");
       const year = dateStr.slice(0, 4);
       if (selectedYear !== "all" && year !== selectedYear) return false;
 
-      const kel = p.kelurahanKejadian || p.kelurahan || "";
+      const kel = String(p?.kelurahanKejadian || p?.kelurahan || "");
       if (selectedKelurahan !== "all") {
         if (selectedKelurahan === "Luar Wilayah") {
           if (WILAYAH_SANANWETAN.includes(kel)) return false;
@@ -325,7 +326,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
     counts["Luar Wilayah"] = { total: 0, aktif: 0, selesai: 0 };
 
     filteredPatients.forEach((p) => {
-      const kel = p.kelurahanKejadian || p.kelurahan || "";
+      const kel = String(p?.kelurahanKejadian || p?.kelurahan || "");
       const isKnown = WILAYAH_SANANWETAN.find(
         (wk) => wk.toLowerCase() === kel.toLowerCase()
       );
@@ -335,7 +336,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
         counts[targetKey] = { total: 0, aktif: 0, selesai: 0 };
       }
       counts[targetKey].total += 1;
-      if (p.statusPemantauan === "Dalam Pemantauan (Aktif)") {
+      if (p?.statusPemantauan === "Dalam Pemantauan (Aktif)") {
         counts[targetKey].aktif += 1;
       } else {
         counts[targetKey].selesai += 1;
@@ -365,7 +366,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
     };
 
     filteredPatients.forEach((p) => {
-      const sp = (p.spesiesHPR || "").toLowerCase();
+      const sp = String(p?.spesiesHPR || "").toLowerCase();
       if (sp.includes("anjing")) {
         speciesMap["Anjing"] += 1;
       } else if (sp.includes("kucing")) {
@@ -391,7 +392,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
     const monthCounts = new Array(12).fill(0);
 
     filteredPatients.forEach((p) => {
-      const dateStr = p.tanggalKejadian || p.waktuKejadian || "";
+      const dateStr = String(p?.tanggalKejadian || p?.waktuKejadian || "");
       if (dateStr) {
         const parts = dateStr.split("-");
         if (parts.length >= 2) {
@@ -420,7 +421,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
     };
 
     filteredPatients.forEach((p) => {
-      const ageNum = parseAgeYears(p.umurKorban);
+      const ageNum = parseAgeYears(p?.umurKorban);
       if (ageNum === null) return;
 
       if (ageNum <= 4) {
@@ -452,7 +453,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
     };
 
     filteredPatients.forEach((p) => {
-      const s = p.statusHewanObservasi || "";
+      const s = String(p?.statusHewanObservasi || "");
       if (s.includes("Sehat")) {
         statusMap["Sehat / Normal"] += 1;
       } else if (s.includes("Mati")) {
@@ -473,26 +474,28 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
   const recentPublicCases = useMemo(() => {
     return [...filteredPatients]
       .sort((a, b) => {
-        const dtA = parseDateValue(a.tanggalKejadian || a.waktuKejadian || "");
-        const dtB = parseDateValue(b.tanggalKejadian || b.waktuKejadian || "");
+        const dtA = parseDateValue(a?.tanggalKejadian || a?.waktuKejadian || "");
+        const dtB = parseDateValue(b?.tanggalKejadian || b?.waktuKejadian || "");
         if (dtA && dtB) return dtB.getTime() - dtA.getTime();
-        const dateA = a.tanggalKejadian || a.waktuKejadian || "";
-        const dateB = b.tanggalKejadian || b.waktuKejadian || "";
+        const dateA = String(a?.tanggalKejadian || a?.waktuKejadian || "");
+        const dateB = String(b?.tanggalKejadian || b?.waktuKejadian || "");
         return dateB.localeCompare(dateA);
       })
       .slice(0, 5)
       .map((p) => {
         // Samarkan nama menjadi inisial (misal: "Budi Santoso" -> "B. S.")
-        const parts = (p.namaKorban || "Pasien").trim().split(/\s+/);
-        const initialName = parts.map((part) => part.charAt(0).toUpperCase() + ".").join(" ");
+        const parts = String(p?.namaKorban || "Pasien").trim().split(/\s+/).filter(Boolean);
+        const initialName = parts.length > 0
+          ? parts.map((part) => part.charAt(0).toUpperCase() + ".").join(" ")
+          : "P.";
         return {
-          id: p.id_kasus,
+          id: p?.id_kasus,
           initialName,
-          kelompokUsia: getAgeGroupLabel(p.umurKorban),
-          kelurahan: p.kelurahan || "Sananwetan",
-          hewan: p.spesiesHPR || "Hewan",
-          bulanTahun: formatMonthYearId(p.tanggalKejadian || p.waktuKejadian),
-          status: p.statusPemantauan
+          kelompokUsia: getAgeGroupLabel(p?.umurKorban),
+          kelurahan: p?.kelurahan || "Sananwetan",
+          hewan: p?.spesiesHPR || "Hewan",
+          bulanTahun: formatMonthYearId(p?.tanggalKejadian || p?.waktuKejadian),
+          status: p?.statusPemantauan
         };
       });
   }, [filteredPatients]);
@@ -512,8 +515,8 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-3 max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-bold tracking-wide">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 sm:text-blue-300 text-[13px] sm:text-xs font-bold tracking-wide leading-snug">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
               <span>PORTAL INFORMASI & SITUASI EPIDEMIOLOGI RESMI</span>
             </div>
 
@@ -530,21 +533,21 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                 <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white leading-tight">
                   Infografis & Situasi Kasus GHPR
                 </h1>
-                <p className="text-[11px] sm:text-xs text-blue-200/80 font-medium mt-1 flex items-center gap-1.5 flex-wrap">
-                  <Clock size={12} className="text-emerald-300 shrink-0" />
+                <p className="text-[14px] sm:text-xs text-blue-100 sm:text-blue-200/80 font-medium mt-1 flex items-center gap-1.5 flex-wrap leading-snug">
+                  <Clock size={14} className="text-emerald-300 shrink-0 sm:w-3 sm:h-3" />
                   <span>Data terakhir diperbarui: {lastUpdatedLabel}</span>
                 </p>
-                <p className="text-sm sm:text-base text-blue-200/90 font-medium mt-1.5">
+                <p className="text-[15px] sm:text-base text-blue-100 sm:text-blue-200/90 font-medium mt-1.5 leading-snug">
                   Penyelidikan Epidemiologi & Pemantauan Kasus Gigitan Hewan Penular Rabies
                 </p>
-                <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-blue-300">
-                  <div className="flex items-center gap-1.5 bg-blue-900/60 px-2.5 py-0.5 rounded-lg border border-blue-400/20">
-                    <Building2 size={13} className="text-blue-300" />
+                <div className="flex flex-wrap items-center gap-2 mt-2 text-[13.5px] sm:text-xs text-blue-200 sm:text-blue-300">
+                  <div className="flex items-center gap-1.5 bg-blue-900/60 px-2.5 py-1 sm:py-0.5 rounded-lg border border-blue-400/20">
+                    <Building2 size={14} className="text-blue-300 shrink-0 sm:w-[13px] sm:h-[13px]" />
                     <span>UPTD Puskesmas Sananwetan <b>(FKTP)</b></span>
                   </div>
                   <span className="text-blue-400 hidden sm:inline">•</span>
-                  <div className="flex items-center gap-1.5 bg-indigo-900/60 px-2.5 py-0.5 rounded-lg border border-indigo-400/20 text-indigo-200">
-                    <ShieldCheck size={13} className="text-emerald-400" />
+                  <div className="flex items-center gap-1.5 bg-indigo-900/60 px-2.5 py-1 sm:py-0.5 rounded-lg border border-indigo-400/20 text-indigo-100 sm:text-indigo-200">
+                    <ShieldCheck size={14} className="text-emerald-400 shrink-0 sm:w-[13px] sm:h-[13px]" />
                     <span>Rabies Center: <b>RSUD Mardi Waluyo</b></span>
                   </div>
                 </div>
@@ -553,7 +556,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
 
             <div className="pt-1 max-w-2xl">
               <p
-                className={`text-xs sm:text-sm text-slate-300 leading-relaxed ${
+                className={`text-[14.5px] sm:text-sm text-slate-200 sm:text-slate-300 leading-relaxed ${
                   heroExpanded ? "" : "line-clamp-3 md:line-clamp-none"
                 }`}
               >
@@ -564,7 +567,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setHeroExpanded((prev) => !prev)}
-                className="md:hidden mt-1.5 text-xs font-bold text-blue-300 hover:text-white underline underline-offset-2 cursor-pointer"
+                className="md:hidden mt-1.5 min-h-[40px] inline-flex items-center text-[14px] font-bold text-blue-300 hover:text-white underline underline-offset-2 cursor-pointer"
               >
                 {heroExpanded ? "Tampilkan lebih sedikit" : "Lihat selengkapnya"}
               </button>
@@ -575,24 +578,24 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
           <div className="flex flex-col sm:flex-row md:flex-col gap-3 shrink-0">
             {currentUser ? (
               <div className="p-4 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 text-center sm:text-left md:text-center space-y-2">
-                <div className="text-[11px] text-blue-200">
-                  Petugas Aktif: <b className="text-white">{currentUser.nama.split(",")[0]}</b>
+                <div className="text-[14px] sm:text-[11px] text-blue-100 sm:text-blue-200">
+                  Petugas Aktif: <b className="text-white">{String(currentUser?.nama || "Petugas").split(",")[0]}</b>
                 </div>
                 <button
                   id="btn-hero-go-monitoring"
                   type="button"
                   onClick={onNavigateToMonitoring}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-xs sm:text-sm font-bold shadow-md transition cursor-pointer"
+                  className="w-full min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-[15px] sm:text-sm font-bold shadow-md transition cursor-pointer"
                 >
                   <Users size={16} />
                   <span>Buka Panel Pemantauan</span>
                 </button>
-                {currentUser.username.toLowerCase() === "admin" && onNavigateToForm && (
+                {String(currentUser?.username || "").toLowerCase() === "admin" && onNavigateToForm && (
                   <button
                     id="btn-hero-go-form"
                     type="button"
                     onClick={onNavigateToForm}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[15px] sm:text-xs font-semibold transition cursor-pointer"
                   >
                     <span>+ Input Kasus Baru</span>
                   </button>
@@ -600,17 +603,17 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
               </div>
             ) : (
               <div className="p-4 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 text-center space-y-2.5">
-                <div className="text-[11px] text-blue-200">Akses Petugas & Koordinator Wilayah</div>
+                <div className="text-[14px] sm:text-[11px] text-blue-100 sm:text-blue-200">Akses Petugas & Koordinator Wilayah</div>
                 <button
                   id="btn-hero-open-login"
                   type="button"
                   onClick={onOpenLogin}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-xs sm:text-sm font-bold shadow-md transition cursor-pointer"
+                  className="w-full min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-[15px] sm:text-sm font-bold shadow-md transition cursor-pointer"
                 >
                   <LogIn size={16} />
                   <span>Masuk Petugas Faskes</span>
                 </button>
-                <div className="text-[10px] text-slate-400">
+                <div className="text-[13.5px] sm:text-[10px] text-slate-300 sm:text-slate-400 leading-snug">
                   Untuk mengupdate catatan harian & observasi pasien
                 </div>
               </div>
@@ -618,7 +621,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
 
             <a
               href="#section-first-aid"
-              className="inline-flex items-center justify-center gap-2 px-4 py-3 sm:py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white text-xs sm:text-sm font-bold border border-rose-400/50 shadow-lg shadow-rose-950/40 transition"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-3 sm:py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white text-[15px] sm:text-sm font-bold border border-rose-400/50 shadow-lg shadow-rose-950/40 transition"
             >
               <ShieldAlert size={17} className="text-white shrink-0" />
               <span>Prosedur Tanggap Gigitan</span>
@@ -635,8 +638,8 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
               <Activity size={18} />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Filter Situasi & Grafik Kasus</h2>
-              <p className="text-xs text-slate-500">Sesuaikan rentang tahun dan wilayah kerja untuk data spesifik</p>
+              <h2 className="text-[15px] sm:text-sm font-bold text-slate-900">Filter Situasi & Grafik Kasus</h2>
+              <p className="text-[14px] sm:text-xs text-slate-600 sm:text-slate-500 leading-snug">Sesuaikan rentang tahun dan wilayah kerja untuk data spesifik</p>
             </div>
           </div>
 
@@ -705,80 +708,80 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
         {/* Total Kasus */}
         <div className="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] sm:text-xs font-bold text-slate-600 leading-tight">Total Kasus</span>
+            <span className="text-[13px] sm:text-xs font-bold text-slate-700 sm:text-slate-600 leading-[1.2]">Total Kasus</span>
             <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg sm:rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
               <Users size={14} className="sm:w-4 sm:h-4" />
             </div>
           </div>
           <div className="mt-2 sm:mt-3">
-            <div className="text-xl sm:text-3xl font-black text-slate-900 tracking-tight leading-none">
+            <div className="text-[22px] sm:text-3xl font-black text-slate-900 tracking-tight leading-none">
               {metrics.total}
             </div>
-            <p className="text-[10px] sm:text-[11px] text-slate-500 mt-1">Kasus gigitan terdata</p>
+            <p className="text-[13.5px] sm:text-[11px] text-slate-600 sm:text-slate-500 mt-1 leading-snug">Kasus gigitan terdata</p>
           </div>
         </div>
 
         {/* Aktif Pemantauan */}
         <div className="bg-white rounded-2xl p-3 sm:p-5 border border-amber-200 bg-linear-to-b from-amber-50/40 to-white shadow-xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] sm:text-xs font-bold text-amber-900 leading-tight">Aktif Observasi</span>
+            <span className="text-[13px] sm:text-xs font-bold text-amber-900 leading-[1.2]">Aktif Observasi</span>
             <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg sm:rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
               <Clock size={14} className="sm:w-4 sm:h-4" />
             </div>
           </div>
           <div className="mt-2 sm:mt-3">
-            <div className="text-xl sm:text-3xl font-black text-amber-900 tracking-tight leading-none">
+            <div className="text-[22px] sm:text-3xl font-black text-amber-900 tracking-tight leading-none">
               {metrics.aktif}
             </div>
-            <p className="text-[10px] sm:text-[11px] text-amber-800 mt-1">Masa observasi 14 hari</p>
+            <p className="text-[13.5px] sm:text-[11px] text-amber-800 mt-1 leading-snug">Masa observasi 14 hari</p>
           </div>
         </div>
 
         {/* Selesai Observasi */}
         <div className="bg-white rounded-2xl p-3 sm:p-5 border border-emerald-200 bg-linear-to-b from-emerald-50/40 to-white shadow-xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] sm:text-xs font-bold text-emerald-900 leading-tight">Observasi Tuntas</span>
+            <span className="text-[13px] sm:text-xs font-bold text-emerald-900 leading-[1.2]">Observasi Tuntas</span>
             <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg sm:rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
               <CheckCircle2 size={14} className="sm:w-4 sm:h-4" />
             </div>
           </div>
           <div className="mt-2 sm:mt-3">
-            <div className="text-xl sm:text-3xl font-black text-emerald-900 tracking-tight leading-none">
+            <div className="text-[22px] sm:text-3xl font-black text-emerald-900 tracking-tight leading-none">
               {metrics.selesai}
             </div>
-            <p className="text-[10px] sm:text-[11px] text-emerald-800 mt-1">Kondisi aman & sehat</p>
+            <p className="text-[13.5px] sm:text-[11px] text-emerald-800 mt-1 leading-snug">Kondisi aman & sehat</p>
           </div>
         </div>
 
         {/* Hewan Berisiko */}
         <div className="bg-white rounded-2xl p-3 sm:p-5 border border-rose-200 bg-linear-to-b from-rose-50/40 to-white shadow-xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] sm:text-xs font-bold text-rose-900 leading-tight">Hewan Berisiko</span>
+            <span className="text-[13px] sm:text-xs font-bold text-rose-900 leading-[1.2]">Hewan Berisiko</span>
             <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg sm:rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
               <AlertTriangle size={14} className="sm:w-4 sm:h-4" />
             </div>
           </div>
           <div className="mt-2 sm:mt-3">
-            <div className="text-xl sm:text-3xl font-black text-rose-900 tracking-tight leading-none">
+            <div className="text-[22px] sm:text-3xl font-black text-rose-900 tracking-tight leading-none">
               {metrics.hewanRisiko}
             </div>
-            <p className="text-[10px] sm:text-[11px] text-rose-800 mt-1">Mati / hilang / kabur</p>
+            <p className="text-[13.5px] sm:text-[11px] text-rose-800 mt-1 leading-snug">Mati / hilang / kabur</p>
           </div>
         </div>
 
         {/* Cakupan Vaksinasi VAR (full-width di mobile grid 2 kolom) */}
         <div className="col-span-2 md:col-span-1 lg:col-span-1 bg-white rounded-2xl p-3 sm:p-5 border border-indigo-200 bg-linear-to-b from-indigo-50/40 to-white shadow-xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] sm:text-xs font-bold text-indigo-900 leading-tight">Dosis VAR Diberikan</span>
+            <span className="text-[13px] sm:text-xs font-bold text-indigo-900 leading-[1.2]">Dosis VAR Diberikan</span>
             <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg sm:rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
               <Syringe size={14} className="sm:w-4 sm:h-4" />
             </div>
           </div>
           <div className="mt-2 sm:mt-3">
-            <div className="text-xl sm:text-3xl font-black text-indigo-900 tracking-tight leading-none">
+            <div className="text-[22px] sm:text-3xl font-black text-indigo-900 tracking-tight leading-none">
               {metrics.totalDosisVar}
             </div>
-            <p className="text-[10px] sm:text-[11px] text-indigo-800 mt-1 font-medium">
+            <p className="text-[13.5px] sm:text-[11px] text-indigo-800 mt-1 font-medium leading-snug">
               Regimen 0, 7, 21 ({metrics.varLengkap} pasien tuntas)
             </p>
           </div>
@@ -792,9 +795,9 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900">Sebaran Kasus per Kelurahan</h3>
-              <p className="text-xs text-slate-500">Diurutkan dari kasus terbanyak ke tersedikit</p>
+              <p className="text-[14px] sm:text-xs text-slate-600 sm:text-slate-500">Diurutkan dari kasus terbanyak ke tersedikit</p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold shrink-0">
+            <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-[13px] sm:text-[11px] font-bold shrink-0">
               Wilayah Sananwetan
             </span>
           </div>
@@ -914,9 +917,9 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900">Spesies Hewan Gigitan (HPR)</h3>
-              <p className="text-xs text-slate-500">Proporsi jenis hewan penular rabies yang terlibat</p>
+              <p className="text-[14px] sm:text-xs text-slate-600 sm:text-slate-500">Proporsi jenis hewan penular rabies yang terlibat</p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold shrink-0">
+            <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[13px] sm:text-[11px] font-bold shrink-0">
               Spesies HPR
             </span>
           </div>
@@ -965,7 +968,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                   return (
                     <div
                       key={entry.name}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+                      className="inline-flex items-center gap-1.5 text-[14px] sm:text-xs font-semibold text-slate-700"
                     >
                       <span
                         className="h-2.5 w-2.5 rounded-full shrink-0"
@@ -980,7 +983,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="h-56 flex items-center justify-center text-xs text-slate-400 text-center">
+            <div className="h-56 flex items-center justify-center text-[14px] sm:text-xs text-slate-600 sm:text-slate-400 text-center">
               Belum ada data spesies gigitan untuk filter ini
             </div>
           )}
@@ -991,9 +994,9 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900">Tren Kasus Gigitan Bulanan</h3>
-              <p className="text-xs text-slate-500">Distribusi kejadian gigitan per bulan berjalan</p>
+              <p className="text-[14px] sm:text-xs text-slate-600 sm:text-slate-500">Distribusi kejadian gigitan per bulan berjalan</p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold shrink-0">
+            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[13px] sm:text-[11px] font-bold shrink-0">
               Kurva Epidemiologi
             </span>
           </div>
@@ -1038,9 +1041,9 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900">Demografi Kelompok Usia Korban</h3>
-              <p className="text-xs text-slate-500">Rentang usia populasi terdampak kasus gigitan</p>
+              <p className="text-[14px] sm:text-xs text-slate-600 sm:text-slate-500">Rentang usia populasi terdampak kasus gigitan</p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold shrink-0">
+            <span className="px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 text-[13px] sm:text-[11px] font-bold shrink-0">
               Demografi
             </span>
           </div>
@@ -1094,7 +1097,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-slate-900">Catatan Kasus Terkini (Transparansi Publik)</h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-[14px] sm:text-xs text-slate-600 sm:text-slate-500 leading-snug">
               Menampilkan 5 pelaporan terbaru (Nama pasien disamarkan sesuai protokol privasi medis)
             </p>
           </div>
@@ -1102,10 +1105,10 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
             <button
               type="button"
               onClick={onNavigateToMonitoring}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 text-[15px] sm:text-xs font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer"
             >
               <span>Lihat Detail Lengkap Pasien</span>
-              <ChevronRight size={14} />
+              <ChevronRight size={15} className="sm:w-3.5 sm:h-3.5" />
             </button>
           )}
         </div>
@@ -1176,20 +1179,20 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="h-8 w-8 rounded-full bg-blue-100 text-blue-800 font-bold flex items-center justify-center text-xs shrink-0">
+                    <span className="h-9 w-9 rounded-full bg-blue-100 text-blue-800 font-bold flex items-center justify-center text-[14px] shrink-0">
                       {item.initialName.charAt(0)}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[15px] font-bold text-slate-900 truncate">
+                      <div className="text-[15px] font-bold text-slate-900 break-words">
                         {item.initialName}
                       </div>
-                      <div className="text-[13px] text-slate-700">
+                      <div className="text-[14px] text-slate-600">
                         {item.kelompokUsia}
                       </div>
                     </div>
                   </div>
                   <span
-                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold text-right shrink-0 ${
+                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-[13px] font-bold text-right shrink-0 whitespace-normal ${
                       item.status === "Dalam Pemantauan (Aktif)"
                         ? "bg-amber-100 text-amber-950"
                         : "bg-emerald-100 text-emerald-950"
@@ -1199,7 +1202,7 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-1.5 pt-2 border-t border-slate-200/80 text-[14px] text-slate-800">
+                <div className="grid grid-cols-1 gap-1.5 pt-2 border-t border-slate-200/80 text-[15px] leading-[1.45] text-slate-800">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-600 font-medium">Wilayah:</span>
                     <span className="font-semibold text-slate-900 text-right">Kel. {item.kelurahan}</span>
@@ -1230,218 +1233,276 @@ export const GHPRPublicHomeView: React.FC<GHPRPublicHomeViewProps> = ({
       {/* 6. PANDUAN TANGGAP DARURAT GIGITAN (EDUKASI PUBLIK KEMENKES RI) */}
       <section
         id="section-first-aid"
-        className="rounded-3xl border border-rose-200 bg-linear-to-br from-rose-50/70 via-white to-amber-50/50 p-6 sm:p-8 shadow-sm space-y-6"
+        className="scroll-mt-28 sm:scroll-mt-24 rounded-2xl sm:rounded-3xl border border-rose-200 bg-linear-to-br from-rose-50/70 via-white to-amber-50/50 p-4 sm:p-8 shadow-sm space-y-3 sm:space-y-6 w-full max-w-full overflow-hidden"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-rose-200/60 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="h-12 w-12 rounded-2xl bg-rose-600 text-white flex items-center justify-center shadow-md shrink-0">
-              <ShieldAlert size={26} />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 border-b border-rose-200/60 pb-3 sm:pb-4">
+          <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl bg-rose-600 text-white flex items-center justify-center shadow-md shrink-0">
+              <ShieldAlert className="w-5 h-5 sm:w-[26px] sm:h-[26px]" />
             </div>
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700">
+            <div className="min-w-0 flex-1">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-rose-700 leading-tight">
                 Panduan Edukasi Masyarakat
               </span>
-              <h2 className="text-lg sm:text-xl font-black text-slate-900">
+              <h2 className="text-[20px] sm:text-xl font-black text-slate-900 leading-[1.2] break-words mt-0.5">
                 Pertolongan Pertama Kasus Gigitan Hewan Penular Rabies
               </h2>
             </div>
           </div>
-          <div className="text-xs font-semibold text-rose-700 bg-rose-100 px-3 py-1.5 rounded-full shrink-0">
+          <div className="self-start sm:self-auto text-[11px] sm:text-xs font-semibold text-rose-700 bg-rose-100 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full shrink-0 leading-tight max-w-full break-words">
             SOP Kemenkes RI & Dinas Kesehatan
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {/* Langkah 1 */}
-          <div className="bg-white rounded-2xl p-5 border border-rose-100 shadow-xs space-y-2 relative overflow-hidden">
-            <div className="text-3xl font-black text-rose-200 absolute top-2 right-3 pointer-events-none">01</div>
-            <div className="h-9 w-9 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center font-bold">
-              💧
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-rose-100 shadow-xs space-y-2.5 sm:space-y-2 relative overflow-hidden min-w-0">
+            <div className="hidden sm:block text-3xl font-black text-rose-200 absolute top-2 right-3 pointer-events-none">01</div>
+            <div className="flex sm:hidden items-center gap-2">
+              <span className="h-7 w-7 rounded-full bg-rose-600 text-white text-[13px] font-bold inline-flex items-center justify-center shrink-0">
+                1
+              </span>
+              <span className="text-[13px] font-semibold text-rose-700 leading-tight">
+                Langkah 1 dari 4
+              </span>
             </div>
-            <h4 className="text-sm font-bold text-slate-900">Cuci Luka Segera</h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Cuci luka gigitan atau cakaran dengan <b>air bersih mengalir dan sabun / deterjen selama 10–15 menit</b> sesegera mungkin setelah kejadian.
+            <div className="flex items-center gap-3 sm:block sm:space-y-2 min-w-0">
+              <div className="h-[44px] w-[44px] sm:h-9 sm:w-9 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center font-bold text-[22px] sm:text-base shrink-0">
+                💧
+              </div>
+              <h4 className="text-[20px] sm:text-sm font-bold text-slate-900 leading-[1.25] break-words min-w-0 flex-1">
+                Cuci Luka Segera
+              </h4>
+            </div>
+            <p className="text-[17px] sm:text-xs text-slate-800 sm:text-slate-600 leading-[1.6] sm:leading-relaxed break-words">
+              Cuci luka gigitan atau cakaran dengan <span className="font-normal sm:font-bold">air bersih mengalir dan sabun / deterjen selama </span><strong className="font-bold">10–15 menit</strong> sesegera mungkin setelah kejadian.
             </p>
           </div>
 
           {/* Langkah 2 */}
-          <div className="bg-white rounded-2xl p-5 border border-rose-100 shadow-xs space-y-2 relative overflow-hidden">
-            <div className="text-3xl font-black text-rose-200 absolute top-2 right-3 pointer-events-none">02</div>
-            <div className="h-9 w-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold">
-              🧴
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-rose-100 shadow-xs space-y-2.5 sm:space-y-2 relative overflow-hidden min-w-0">
+            <div className="hidden sm:block text-3xl font-black text-rose-200 absolute top-2 right-3 pointer-events-none">02</div>
+            <div className="flex sm:hidden items-center gap-2">
+              <span className="h-7 w-7 rounded-full bg-rose-600 text-white text-[13px] font-bold inline-flex items-center justify-center shrink-0">
+                2
+              </span>
+              <span className="text-[13px] font-semibold text-rose-700 leading-tight">
+                Langkah 2 dari 4
+              </span>
             </div>
-            <h4 className="text-sm font-bold text-slate-900">Beri Antiseptik</h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Oleskan antiseptik berupa <b>Povidone Iodine (Betadine)</b> atau alkohol 70% pada area luka setelah dicuci bersih untuk membunuh virus.
+            <div className="flex items-center gap-3 sm:block sm:space-y-2 min-w-0">
+              <div className="h-[44px] w-[44px] sm:h-9 sm:w-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold text-[22px] sm:text-base shrink-0">
+                🧴
+              </div>
+              <h4 className="text-[20px] sm:text-sm font-bold text-slate-900 leading-[1.25] break-words min-w-0 flex-1">
+                Beri Antiseptik
+              </h4>
+            </div>
+            <p className="text-[17px] sm:text-xs text-slate-800 sm:text-slate-600 leading-[1.6] sm:leading-relaxed break-words">
+              Oleskan antiseptik berupa <strong className="font-bold">Povidone Iodine (Betadine)</strong> atau alkohol 70% pada area luka setelah dicuci bersih untuk membunuh virus.
             </p>
           </div>
 
           {/* Langkah 3 */}
-          <div className="bg-white rounded-2xl p-5 border border-rose-100 shadow-xs space-y-2 relative overflow-hidden">
-            <div className="text-3xl font-black text-rose-200 absolute top-2 right-3 pointer-events-none">03</div>
-            <div className="h-9 w-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold">
-              🏥
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-rose-100 shadow-xs space-y-2.5 sm:space-y-2 relative overflow-hidden min-w-0">
+            <div className="hidden sm:block text-3xl font-black text-rose-200 absolute top-2 right-3 pointer-events-none">03</div>
+            <div className="flex sm:hidden items-center gap-2">
+              <span className="h-7 w-7 rounded-full bg-rose-600 text-white text-[13px] font-bold inline-flex items-center justify-center shrink-0">
+                3
+              </span>
+              <span className="text-[13px] font-semibold text-rose-700 leading-tight">
+                Langkah 3 dari 4
+              </span>
             </div>
-            <h4 className="text-sm font-bold text-slate-900">Periksa ke FKTP / Puskesmas</h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Segera periksakan diri ke <b>UPTD Puskesmas Sananwetan (FKTP)</b> untuk penanganan luka medis standar, atau dirujuk ke <b>Rabies Center RSUD Mardi Waluyo</b> untuk tata laksana VAR/SAR lanjutan.
+            <div className="flex items-center gap-3 sm:block sm:space-y-2 min-w-0">
+              <div className="h-[44px] w-[44px] sm:h-9 sm:w-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-[22px] sm:text-base shrink-0">
+                🏥
+              </div>
+              <h4 className="text-[20px] sm:text-sm font-bold text-slate-900 leading-[1.25] break-words min-w-0 flex-1">
+                Periksa ke FKTP / Puskesmas
+              </h4>
+            </div>
+            <p className="text-[17px] sm:text-xs text-slate-800 sm:text-slate-600 leading-[1.6] sm:leading-relaxed break-words">
+              Segera periksakan diri ke <strong className="font-bold">UPTD Puskesmas Sananwetan (FKTP)</strong> untuk penanganan luka medis standar, atau dirujuk ke <strong className="font-bold">Rabies Center RSUD Mardi Waluyo</strong> untuk tata laksana VAR/SAR lanjutan.
             </p>
           </div>
 
           {/* Langkah 4 */}
-          <div className="bg-white rounded-2xl p-5 border border-rose-100 shadow-xs space-y-2 relative overflow-hidden">
-            <div className="text-3xl font-black text-rose-200 absolute top-2 right-3 pointer-events-none">04</div>
-            <div className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
-              🐕
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-rose-100 shadow-xs space-y-2.5 sm:space-y-2 relative overflow-hidden min-w-0">
+            <div className="hidden sm:block text-3xl font-black text-rose-200 absolute top-2 right-3 pointer-events-none">04</div>
+            <div className="flex sm:hidden items-center gap-2">
+              <span className="h-7 w-7 rounded-full bg-rose-600 text-white text-[13px] font-bold inline-flex items-center justify-center shrink-0">
+                4
+              </span>
+              <span className="text-[13px] font-semibold text-rose-700 leading-tight">
+                Langkah 4 dari 4
+              </span>
             </div>
-            <h4 className="text-sm font-bold text-slate-900">Observasi Hewan 14 Hari</h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Kandangkan atau ikat hewan yang menggigit. <b>Jangan dibunuh</b> jika memungkinkan, amati apakah hewan tetap sehat atau mati dalam 14 hari.
+            <div className="flex items-center gap-3 sm:block sm:space-y-2 min-w-0">
+              <div className="h-[44px] w-[44px] sm:h-9 sm:w-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-[22px] sm:text-base shrink-0">
+                🐕
+              </div>
+              <h4 className="text-[20px] sm:text-sm font-bold text-slate-900 leading-[1.25] break-words min-w-0 flex-1">
+                Observasi Hewan 14 Hari
+              </h4>
+            </div>
+            <p className="text-[17px] sm:text-xs text-slate-800 sm:text-slate-600 leading-[1.6] sm:leading-relaxed break-words">
+              Kandangkan atau ikat hewan yang menggigit. <strong className="font-bold">Jangan dibunuh</strong> jika memungkinkan, amati apakah hewan tetap sehat atau mati dalam 14 hari.
             </p>
           </div>
         </div>
       </section>
 
       {/* 7. INFORMASI FASKES FKTP & RABIES CENTER KOTA BLITAR */}
-      <section className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold mb-2">
-              <CheckCircle2 size={13} className="text-emerald-600" />
-              <span>Jejaring Pelayanan Kasus Rabies Terpadu Kota Blitar</span>
+      <section className="bg-white rounded-3xl p-5 sm:p-8 border border-slate-200 shadow-xs space-y-6 w-full max-w-full overflow-hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+          <div className="min-w-0 space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px] sm:text-sm font-bold leading-snug max-w-full">
+              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+              <span className="break-words">Jejaring Pelayanan Kasus Rabies Terpadu Kota Blitar</span>
             </div>
-            <h3 className="text-xl sm:text-2xl font-black text-slate-900">
+            <h3 className="text-xl sm:text-2xl font-black text-slate-900 leading-tight break-words">
               Fasilitas Kesehatan FKTP & Rabies Center
             </h3>
-            <p className="text-xs sm:text-sm text-slate-600 mt-1">
+            <p className="text-base sm:text-[17px] text-slate-700 leading-relaxed break-words">
               Alur koordinasi penanganan gigitan antara Puskesmas sebagai Fasilitas Kesehatan Tingkat Pertama (FKTP) dan RSUD Mardi Waluyo sebagai Rabies Center.
             </p>
           </div>
 
           {/* Badge Regimen VAR */}
-          <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 shrink-0">
-            <div className="text-[11px] font-bold text-indigo-900 flex items-center gap-1.5">
-              <Syringe size={14} className="text-indigo-600" />
+          <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 shrink-0">
+            <div className="text-[13px] sm:text-sm font-bold text-indigo-900 flex items-center gap-2 leading-snug">
+              <Syringe size={16} className="text-indigo-600 shrink-0" />
               <span>Standar Layanan Vaksin (VAR)</span>
             </div>
-            <div className="text-xs font-extrabold text-indigo-700 mt-0.5">
+            <div className="text-sm font-extrabold text-indigo-700 mt-1 leading-snug">
               Regimen 3 Kunjungan: Dosis 0, 7, dan 21
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
           {/* Card 1: Rabies Center (RSUD Mardi Waluyo) */}
-          <div className="p-5 rounded-2xl bg-linear-to-b from-blue-50/80 to-white border border-blue-200 space-y-3.5 shadow-2xs">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-blue-900 bg-blue-100 px-2.5 py-1 rounded-lg">
+          <div className="p-5 sm:p-6 rounded-2xl bg-linear-to-b from-blue-50/80 to-white border border-blue-200 space-y-4 shadow-2xs min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center text-[13px] sm:text-sm font-bold uppercase tracking-wide text-blue-900 bg-blue-100 px-2.5 py-1 rounded-lg leading-snug">
                 Rabies Center Kota Blitar
               </span>
-              <span className="text-[11px] font-semibold text-blue-700">Faskes Rujukan</span>
+              <span className="inline-flex items-center text-[13px] sm:text-sm font-bold text-blue-800 bg-white border border-blue-200 px-2.5 py-1 rounded-lg leading-snug">
+                Faskes Rujukan
+              </span>
             </div>
 
-            <div>
-              <h4 className="text-base font-black text-slate-900">
+            <div className="space-y-3">
+              <h4 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight break-words">
                 RSUD Mardi Waluyo Kota Blitar
               </h4>
-              <p className="text-xs text-slate-600 leading-relaxed mt-1">
+              <p className="text-base sm:text-[17px] text-slate-700 leading-relaxed break-words">
                 Pusat Rujukan Rabies (Rabies Center) resmi Kota Blitar untuk penanganan luka gigitan risiko tinggi, penyediaan Serum Anti Rabies (SAR), serta perawatan intensif spesifik.
               </p>
             </div>
 
-            <div className="text-xs text-slate-700 space-y-2 pt-2 border-t border-blue-100">
-              <div className="flex items-start gap-2">
-                <MapPin size={15} className="text-blue-600 shrink-0 mt-0.5" />
-                <span>Jl. Kalimantan No. 113, Sananwetan, Kota Blitar</span>
+            <div className="space-y-3 pt-3 border-t border-blue-100">
+              <div className="flex items-start gap-2.5 text-base font-medium text-slate-900 leading-relaxed">
+                <MapPin size={18} className="text-blue-600 shrink-0 mt-1" />
+                <span className="break-words min-w-0">Jl. Kalimantan No. 113, Sananwetan, Kota Blitar</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Clock size={15} className="text-blue-600 shrink-0" />
-                <span>IGD 24 Jam / Layanan Rabies Center Terpadu</span>
+              <div className="flex items-start gap-2.5 text-sm text-slate-700 leading-relaxed">
+                <Clock size={17} className="text-blue-600 shrink-0 mt-0.5" />
+                <span className="break-words min-w-0">IGD 24 Jam / Layanan Rabies Center Terpadu</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Phone size={15} className="text-blue-600 shrink-0" />
-                <span>Telepon: (0342) 801118 / PSC 119</span>
+              <div className="flex items-start gap-2.5 text-sm text-slate-700 leading-relaxed">
+                <Phone size={17} className="text-blue-600 shrink-0 mt-0.5" />
+                <span className="break-words min-w-0">Telepon: (0342) 801118 / PSC 119</span>
               </div>
             </div>
           </div>
 
           {/* Card 2: Faskes FKTP (UPTD Puskesmas Sananwetan) */}
-          <div className="p-5 rounded-2xl bg-linear-to-b from-emerald-50/70 to-white border border-emerald-200 space-y-3.5 shadow-2xs">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-900 bg-emerald-100 px-2.5 py-1 rounded-lg">
+          <div className="p-5 sm:p-6 rounded-2xl bg-linear-to-b from-emerald-50/70 to-white border border-emerald-200 space-y-4 shadow-2xs min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center text-[13px] sm:text-sm font-bold uppercase tracking-wide text-emerald-900 bg-emerald-100 px-2.5 py-1 rounded-lg leading-snug">
                 Fasilitas Kesehatan Tingkat Pertama (FKTP)
               </span>
-              <span className="text-[11px] font-semibold text-emerald-700">Penanganan Awal</span>
+              <span className="inline-flex items-center text-[13px] sm:text-sm font-bold text-emerald-800 bg-white border border-emerald-200 px-2.5 py-1 rounded-lg leading-snug">
+                Penanganan Awal
+              </span>
             </div>
 
-            <div>
-              <h4 className="text-base font-black text-slate-900">
+            <div className="space-y-3">
+              <h4 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight break-words">
                 UPTD Puskesmas Sananwetan
               </h4>
-              <p className="text-xs text-slate-600 leading-relaxed mt-1">
+              <p className="text-base sm:text-[17px] text-slate-700 leading-relaxed break-words">
                 Melayani pertolongan pertama pencucian luka standar medis (15 menit air mengalir + sabun/antiseptik), Penyelidikan Epidemiologi (PE), edukasi warga, dan rujukan kasus.
               </p>
             </div>
 
-            <div className="text-xs text-slate-700 space-y-2 pt-2 border-t border-emerald-100">
-              <div className="flex items-start gap-2">
-                <MapPin size={15} className="text-emerald-600 shrink-0 mt-0.5" />
-                <span>Jl. Kalimantan No. 67, Kel. Sananwetan, Kota Blitar</span>
+            <div className="space-y-3 pt-3 border-t border-emerald-100">
+              <div className="flex items-start gap-2.5 text-base font-medium text-slate-900 leading-relaxed">
+                <MapPin size={18} className="text-emerald-600 shrink-0 mt-1" />
+                <span className="break-words min-w-0">Jl. Jawa No. 7, Sananwetan, Kota Blitar</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Clock size={15} className="text-emerald-600 shrink-0" />
-                <span>Pelayanan Poli & UGD: Senin – Sabtu</span>
+              <div className="flex items-start gap-2.5 text-sm text-slate-700 leading-relaxed">
+                <Clock size={17} className="text-emerald-600 shrink-0 mt-0.5" />
+                <span className="break-words min-w-0">Pelayanan Poli & UGD: Senin – Sabtu</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Phone size={15} className="text-emerald-600 shrink-0" />
-                <span>Telepon Informasi: (0342) 801648</span>
+              <div className="flex items-start gap-2.5 text-sm text-slate-700 leading-relaxed">
+                <Phone size={17} className="text-emerald-600 shrink-0 mt-0.5" />
+                <span className="break-words min-w-0">Telepon Informasi: (0342) 801648</span>
               </div>
             </div>
           </div>
 
           {/* Card 3: Regimen VAR & Wilayah Pemantauan 7 Kelurahan */}
-          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 shadow-2xs flex flex-col justify-between">
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                <Syringe size={15} className="text-indigo-600" />
+          <div className="p-5 sm:p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 shadow-2xs flex flex-col justify-between min-w-0">
+            <div className="space-y-3">
+              <div className="flex items-start gap-2 text-base font-bold text-slate-900 leading-snug">
+                <Syringe size={18} className="text-indigo-600 shrink-0 mt-0.5" />
                 <span>Tahapan Dosis Vaksin Anti Rabies (VAR)</span>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 text-center">
-                <div className="p-2 rounded-xl bg-white border border-slate-200">
-                  <div className="font-black text-indigo-600 text-xs">Dosis 0</div>
-                  <div className="text-[10px] text-slate-600 font-bold mt-0.5">Hari Ke-0</div>
-                  <div className="text-[9px] text-slate-400 mt-0.5">Saat kunjungan</div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-2">
+                <div className="p-3 sm:p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2 sm:block text-left sm:text-center">
+                  <div className="font-black text-indigo-700 text-base sm:text-sm">Dosis 0</div>
+                  <div className="text-right sm:text-center">
+                    <div className="text-sm text-slate-900 font-bold leading-snug">Hari Ke-0</div>
+                    <div className="text-sm text-slate-700 leading-snug mt-0.5">Saat kunjungan</div>
+                  </div>
                 </div>
-                <div className="p-2 rounded-xl bg-white border border-slate-200">
-                  <div className="font-black text-indigo-600 text-xs">Dosis 7</div>
-                  <div className="text-[10px] text-slate-600 font-bold mt-0.5">Hari Ke-7</div>
-                  <div className="text-[9px] text-slate-400 mt-0.5">Minggu ke-1</div>
+                <div className="p-3 sm:p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2 sm:block text-left sm:text-center">
+                  <div className="font-black text-indigo-700 text-base sm:text-sm">Dosis 7</div>
+                  <div className="text-right sm:text-center">
+                    <div className="text-sm text-slate-900 font-bold leading-snug">Hari Ke-7</div>
+                    <div className="text-sm text-slate-700 leading-snug mt-0.5">Minggu ke-1</div>
+                  </div>
                 </div>
-                <div className="p-2 rounded-xl bg-white border border-slate-200">
-                  <div className="font-black text-indigo-600 text-xs">Dosis 21</div>
-                  <div className="text-[10px] text-slate-600 font-bold mt-0.5">Hari Ke-21</div>
-                  <div className="text-[9px] text-slate-400 mt-0.5">Minggu ke-3</div>
+                <div className="p-3 sm:p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2 sm:block text-left sm:text-center">
+                  <div className="font-black text-indigo-700 text-base sm:text-sm">Dosis 21</div>
+                  <div className="text-right sm:text-center">
+                    <div className="text-sm text-slate-900 font-bold leading-snug">Hari Ke-21</div>
+                    <div className="text-sm text-slate-700 leading-snug mt-0.5">Minggu ke-3</div>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-200 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
-                <Info size={13} className="text-blue-600" />
+            <div className="pt-3 border-t border-slate-200 space-y-3">
+              <div className="flex items-start gap-2 text-sm font-bold text-slate-900 leading-snug">
+                <Info size={16} className="text-blue-600 shrink-0 mt-0.5" />
                 <span>Wilayah Pemantauan PE 7 Kelurahan:</span>
               </div>
-              <div className="flex flex-wrap gap-1 text-[11px]">
+              <div className="flex flex-wrap gap-2">
                 {WILAYAH_SANANWETAN.map((wil) => (
                   <span
                     key={wil}
-                    className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 font-semibold"
+                    className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-800 text-sm font-semibold leading-snug"
                   >
                     {wil}
                   </span>
                 ))}
               </div>
-              <p className="text-[10px] text-slate-500 italic pt-1">
+              <p className="text-sm text-slate-700 italic leading-relaxed">
                 Observasi hewan 14 hari dipantau bersama tenaga kesehatan PJ Kelurahan & kader posyandu.
               </p>
             </div>

@@ -87,7 +87,7 @@ interface PatientMonitoringDashboardProps {
 }
 
 export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProps> = ({
-  patientsList,
+  patientsList = [],
   currentUser,
   onRefreshPatients,
   onNewInputCase,
@@ -103,8 +103,12 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   initialTargetAction,
   onClearTargetPatient
 }) => {
+  const safePatientsList = useMemo(
+    () => (Array.isArray(patientsList) ? patientsList.filter((p): p is PatientMonitoringItem => Boolean(p && typeof p === "object")) : []),
+    [patientsList]
+  );
   const [selectedKelurahanFilter, setSelectedKelurahanFilter] = useState<string>(
-    currentUser.isKoordinator ? "Semua" : currentUser.kelurahan
+    currentUser?.isKoordinator ? "Semua" : (currentUser?.kelurahan || "Semua")
   );
   const [statusFilter, setStatusFilter] = useState<string>("Semua");
   const [quickFilter, setQuickFilter] = useState<"all" | "due" | "aktif" | "selesai" | "locked" | "new" | "incomplete">("all");
@@ -391,28 +395,29 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   };
 
   // Deteksi field inti kosong / data belum lengkap (dipisahkan dari daftar utama & statistik)
-  const getIncompleteReasons = (p: PatientMonitoringItem): string[] => {
+  const getIncompleteReasons = (p?: PatientMonitoringItem | null): string[] => {
+    if (!p || typeof p !== "object") return ["Data kosong"];
     const reasons: string[] = [];
-    const idUpper = (p.id_kasus || "").trim().toUpperCase();
+    const idUpper = String(p.id_kasus || "").trim().toUpperCase();
     if (idUpper.includes("TEST")) {
       reasons.push("ID TEST");
     }
-    const nama = (p.namaKorban || "").trim();
+    const nama = String(p.namaKorban || "").trim();
     if (!nama || nama === "-" || nama.toLowerCase() === "tanpa nama") {
       reasons.push("Nama pasien");
     }
     if (formatPatientAge(p.umurKorban).isMissing) {
       reasons.push("Umur");
     }
-    const st = (p.statusPemantauan || "").trim();
+    const st = String(p.statusPemantauan || "").trim();
     if (!st || st === "-") {
       reasons.push("Status pemantauan");
     }
     return reasons;
   };
 
-  const getEntryDateDisplay = (p: PatientMonitoringItem): string => {
-    const raw = (p.timestamp_submit || p.tanggalKejadian || p.waktuKejadian || "").trim();
+  const getEntryDateDisplay = (p?: PatientMonitoringItem | null): string => {
+    const raw = String(p?.timestamp_submit || p?.tanggalKejadian || p?.waktuKejadian || "").trim();
     if (!raw) return "Tanggal masuk belum tercatat";
     const ymdMatch = raw.match(/^(\d{4}-\d{2}-\d{2})/);
     if (ymdMatch) return formatShortIndoDate(ymdMatch[1]);
@@ -424,16 +429,16 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   };
 
   // Predikat tunggal untuk Perlu Follow-up VAR === Filter Jatuh Tempo VAR / Hewan (khusus data lengkap)
-  const isDueVarOrAnimal = (p: PatientMonitoringItem): boolean => {
-    if (getIncompleteReasons(p).length > 0) return false;
+  const isDueVarOrAnimal = (p?: PatientMonitoringItem | null): boolean => {
+    if (!p || getIncompleteReasons(p).length > 0) return false;
     const badge = checkPatientNotificationBadge(p);
     if (badge.isDue) return true;
     const animalInfo = getAnimalConditionInfo(p);
     return animalInfo.isAbnormal && p.statusPemantauan !== "Selesai Observasi (14 Hari)";
   };
 
-  const getPatientTimestamp = (p: PatientMonitoringItem): number => {
-    const raw = (p.timestamp_submit || p.tanggalKejadian || p.waktuKejadian || "").trim();
+  const getPatientTimestamp = (p?: PatientMonitoringItem | null): number => {
+    const raw = String(p?.timestamp_submit || p?.tanggalKejadian || p?.waktuKejadian || "").trim();
     if (!raw) return 0;
     const d = new Date(raw);
     if (!isNaN(d.getTime())) return d.getTime();
@@ -480,11 +485,12 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
 
   const onRefreshPatientsRef = React.useRef(onRefreshPatients);
   onRefreshPatientsRef.current = onRefreshPatients;
+  const syncInFlightRef = React.useRef<boolean>(false);
 
   // Handler auto-open saat ada notifikasi yang diklik
   useEffect(() => {
-    if (initialTargetPatientId && patientsList.length > 0) {
-      const found = patientsList.find((p) => p.id_kasus === initialTargetPatientId);
+    if (initialTargetPatientId && safePatientsList.length > 0) {
+      const found = safePatientsList.find((p) => p?.id_kasus === initialTargetPatientId);
       if (found) {
         if (initialTargetAction === "open_detail") {
           setSelectedPatientForDetail(found);
@@ -496,26 +502,28 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         }
       }
     }
-  }, [initialTargetPatientId, initialTargetAction, patientsList]);
+  }, [initialTargetPatientId, initialTargetAction, safePatientsList]);
 
   // Handler auto-sync saat dashboard dimuat & saat kembali aktif ke tab (window focus)
   useEffect(() => {
     let isMounted = true;
     const runAutoSync = async () => {
+      if (syncInFlightRef.current) return;
       if (typeof navigator !== "undefined" && navigator.onLine) {
+        syncInFlightRef.current = true;
         try {
           const res = await pullAllCloudData(webAppUrl || "");
           if (isMounted) {
-            if (res.success) {
+            if (res?.success) {
               recordLastSyncedNow();
             }
             onRefreshPatientsRef.current();
-            if (res.sessionSyncWarning) {
+            if (res?.sessionSyncWarning) {
               setToastMessage(res.sessionSyncWarning);
               setTimeout(() => {
                 if (isMounted) setToastMessage("");
               }, 5000);
-            } else if (res.success && res.patientsCount > 0) {
+            } else if (res?.success && res.patientsCount > 0) {
               setToastMessage(`Sinkronisasi Google Sheets: ${res.patientsCount} data pasien selaras dengan spreadsheet.`);
               setTimeout(() => {
                 if (isMounted) setToastMessage("");
@@ -524,6 +532,8 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
           }
         } catch (e) {
           // Silent fallback on background sync
+        } finally {
+          syncInFlightRef.current = false;
         }
       }
     };
@@ -537,9 +547,10 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     const handleWindowFocus = () => {
       const now = Date.now();
       // Mencegah spam sync saat kembali dari dialog cetak/tutup jendela
-      if (now - lastFocusSync < 15000) return;
+      if (now - lastFocusSync < 15000 || syncInFlightRef.current) return;
       lastFocusSync = now;
       if (typeof navigator !== "undefined" && navigator.onLine) {
+        syncInFlightRef.current = true;
         pullAllCloudData(webAppUrl || "")
           .then((res) => {
             if (isMounted) {
@@ -547,7 +558,10 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               onRefreshPatientsRef.current();
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            syncInFlightRef.current = false;
+          });
       }
     };
 
@@ -562,7 +576,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   }, [webAppUrl]);
 
   // Hak akses admin untuk input pasien baru & menu admin (hanya username admin)
-  const isAdminUser = (currentUser?.username || "").toLowerCase() === "admin";
+  const isAdminUser = String(currentUser?.username || "").toLowerCase() === "admin";
 
   // Hak akses hapus: Admin & Koordinator (untuk membersihkan data kosong / TEST)
   const canDelete = useMemo(() => {
@@ -571,20 +585,22 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
 
   // 1) Pool data berdasarkan filter wilayah aktif & pencarian (tanpa statusFilter agar Data Belum Lengkap konsisten)
   const regionAndSearchPatients = useMemo(() => {
+    if (!currentUser) return [];
     return getFilteredPatientsByAccess(
       currentUser,
       selectedKelurahanFilter,
       "Semua",
       searchQuery,
-      patientsList
+      safePatientsList
     );
-  }, [patientsList, currentUser, selectedKelurahanFilter, searchQuery]);
+  }, [safePatientsList, currentUser, selectedKelurahanFilter, searchQuery]);
 
   // 2) Pisahkan secara tegas Data Lengkap vs Data Belum Lengkap (nama/umur/status kosong atau ID TEST)
   const { completeRegionList, incompleteRegionList } = useMemo(() => {
     const complete: PatientMonitoringItem[] = [];
     const incomplete: PatientMonitoringItem[] = [];
-    for (const p of regionAndSearchPatients) {
+    for (const p of regionAndSearchPatients || []) {
+      if (!p) continue;
       if (getIncompleteReasons(p).length > 0) {
         incomplete.push(p);
       } else {
@@ -602,33 +618,36 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
 
   // 3) Statistik dihitung STRICT dari completeRegionList (100% sinkron dengan chip & daftar utama)
   const stats = useMemo(() => {
-    const total = completeRegionList.length;
-    const aktif = completeRegionList.filter(
-      (p) => p.statusPemantauan === "Dalam Pemantauan (Aktif)" && !getAnimalConditionInfo(p).isAbnormal
+    const safeList = Array.isArray(completeRegionList) ? completeRegionList : [];
+    const total = safeList.length;
+    const aktif = safeList.filter(
+      (p) => p?.statusPemantauan === "Dalam Pemantauan (Aktif)" && !getAnimalConditionInfo(p).isAbnormal
     ).length;
-    const dueCount = completeRegionList.filter((p) => isDueVarOrAnimal(p)).length;
+    const dueCount = safeList.filter((p) => isDueVarOrAnimal(p)).length;
     const perluVar = dueCount;
-    const selesai = completeRegionList.filter(
-      (p) => p.statusPemantauan === "Selesai Observasi (14 Hari)" && !getAnimalConditionInfo(p).isAbnormal
+    const selesai = safeList.filter(
+      (p) => p?.statusPemantauan === "Selesai Observasi (14 Hari)" && !getAnimalConditionInfo(p).isAbnormal
     ).length;
-    const newCount = completeRegionList.filter((p) => checkPatientNotificationBadge(p).isNew).length;
-    const terkunci = completeRegionList.filter((p) => {
+    const newCount = safeList.filter((p) => checkPatientNotificationBadge(p).isNew).length;
+    const terkunci = safeList.filter((p) => {
       const access = evaluatePatientCorrectionAccess(p, currentUser);
       return !access.canEdit || (access.isExpired && !access.isUnlockedByAdmin);
     }).length;
-    const incomplete = incompleteRegionList.length;
+    const incomplete = Array.isArray(incompleteRegionList) ? incompleteRegionList.length : 0;
 
     return { total, aktif, perluVar, selesai, dueCount, newCount, terkunci, incomplete };
   }, [completeRegionList, incompleteRegionList, currentUser]);
 
   // 3b) Ringkasan khusus bar atas HP agar saling lepas: Total = Observasi + VAR Tempo + Selesai + Terkunci
   const mobileSummary = useMemo(() => {
+    const safeList = Array.isArray(completeRegionList) ? completeRegionList : [];
     let observasi = 0;
     let varTempo = 0;
     let selesai = 0;
     let terkunci = 0;
 
-    for (const p of completeRegionList) {
+    for (const p of safeList) {
+      if (!p) continue;
       const access = evaluatePatientCorrectionAccess(p, currentUser);
       const isLocked = !access.canEdit || (access.isExpired && !access.isUnlockedByAdmin);
       if (isLocked) {
@@ -643,7 +662,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
     }
 
     return {
-      total: completeRegionList.length,
+      total: safeList.length,
       observasi,
       varTempo,
       selesai,
@@ -761,7 +780,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   const activeAdvancedFilterCount =
     (statusFilter !== "Semua" ? 1 : 0) +
     (sortBy !== "priority" ? 1 : 0) +
-    (currentUser.isKoordinator && selectedKelurahanFilter !== "Semua" ? 1 : 0);
+    (currentUser?.isKoordinator && selectedKelurahanFilter !== "Semua" ? 1 : 0);
 
   const handleDeleteConfirmed = async (id_kasus: string) => {
     const honestMessage =
@@ -796,8 +815,8 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   // Selalu gunakan data pasien paling baru (terupdate) saat modal detail dibuka
   const currentDetailPatient = useMemo(() => {
     if (!selectedPatientForDetail) return null;
-    return patientsList.find((p) => p.id_kasus === selectedPatientForDetail.id_kasus) || selectedPatientForDetail;
-  }, [selectedPatientForDetail, patientsList]);
+    return safePatientsList.find((p) => p?.id_kasus === selectedPatientForDetail.id_kasus) || selectedPatientForDetail;
+  }, [selectedPatientForDetail, safePatientsList]);
 
   const formatDayMonthIndo = (ymd?: string | null): string => {
     if (!ymd) return "";
@@ -815,7 +834,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
   };
 
   return (
-    <div className="space-y-2.5 sm:space-y-6 pb-24 sm:pb-0 animate-in fade-in duration-200 max-w-full overflow-x-clip">
+    <div className="space-y-2.5 sm:space-y-6 pb-28 sm:pb-0 animate-in fade-in duration-200 max-w-full overflow-x-clip">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 sm:p-4 text-xs font-bold text-emerald-800 flex items-center justify-between gap-3 shadow-xs">
@@ -848,26 +867,26 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               <UserCheck size={18} className="hidden sm:block" />
             </div>
             {/* Mobile: 1 baris ringkas */}
-            <div className="sm:hidden flex items-center gap-1.5 min-w-0 flex-1 text-[12px] whitespace-nowrap overflow-hidden">
-              <span className="font-bold text-slate-900 truncate">{currentUser.nama.split(",")[0]}</span>
-              <span className="text-slate-400 shrink-0">•</span>
+            <div className="sm:hidden flex items-center gap-1.5 min-w-0 flex-1 text-[14px] whitespace-nowrap overflow-hidden">
+              <span className="font-bold text-slate-900 truncate">{String(currentUser?.nama || "Petugas").split(",")[0]}</span>
+              <span className="text-slate-500 shrink-0">•</span>
               <span className="font-semibold text-blue-700 shrink-0">
-                {currentUser.isKoordinator ? "Admin" : `PJ ${currentUser.kelurahan}`}
+                {currentUser?.isKoordinator ? "Admin" : `PJ ${currentUser?.kelurahan || ""}`}
               </span>
             </div>
             {/* Desktop/Tablet: tetap seperti semula */}
             <div className="hidden sm:flex items-center gap-2 min-w-0 flex-nowrap">
               <span className="text-sm font-bold text-slate-900 truncate">
-                {currentUser.nama}
+                {currentUser?.nama || "Petugas"}
               </span>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
-                  currentUser.isKoordinator
+                  currentUser?.isKoordinator
                     ? "bg-purple-100 text-purple-800 border border-purple-200"
                     : "bg-blue-100 text-blue-800 border border-blue-200"
                 }`}
               >
-                {currentUser.isKoordinator ? "Admin • Semua Wilayah" : `PJ Kel. ${currentUser.kelurahan}`}
+                {currentUser?.isKoordinator ? "Admin • Semua Wilayah" : `PJ Kel. ${currentUser?.kelurahan || ""}`}
               </span>
             </div>
           </div>
@@ -882,8 +901,8 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         {isProfilePanelOpen && (
           <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in duration-150">
             <div className="text-xs text-slate-600 min-w-0">
-              <div className="font-semibold text-slate-800">{currentUser.role}</div>
-              <div className="text-[11px] text-slate-500">{currentUser.jabatan}</div>
+              <div className="font-semibold text-slate-800">{currentUser?.role || ""}</div>
+              <div className="text-[11px] text-slate-500">{currentUser?.jabatan || ""}</div>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap shrink-0">
@@ -935,16 +954,16 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         <button
           type="button"
           onClick={() => handleSelectQuickFilter("all")}
-          className={`min-w-0 py-2 px-0.5 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+          className={`min-w-0 py-2.5 px-[1px] rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
             quickFilter === "all" && statusFilter === "Semua"
               ? "bg-slate-900 text-white border-slate-900 shadow-2xs"
               : "bg-white text-slate-800 border-slate-200"
           }`}
         >
-          <span className="text-[17px] font-black leading-none tabular-nums">{mobileSummary.total}</span>
+          <span className="text-[22px] font-black leading-none tabular-nums">{mobileSummary.total}</span>
           <span
-            className={`text-[9.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
-              quickFilter === "all" && statusFilter === "Semua" ? "text-slate-200" : "text-slate-500"
+            className={`text-[12px] min-[390px]:text-[13px] font-bold tracking-[-0.02em] leading-[1.15] text-center whitespace-normal break-words max-w-full ${
+              quickFilter === "all" && statusFilter === "Semua" ? "text-slate-200" : "text-slate-600"
             }`}
           >
             Total
@@ -954,15 +973,15 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         <button
           type="button"
           onClick={() => handleSelectQuickFilter("aktif")}
-          className={`min-w-0 py-2 px-0.5 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+          className={`min-w-0 py-2.5 px-[1px] rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
             quickFilter === "aktif"
               ? "bg-blue-600 text-white border-blue-600 shadow-2xs"
               : "bg-blue-50/70 text-blue-700 border-blue-200"
           }`}
         >
-          <span className="text-[17px] font-black leading-none tabular-nums">{mobileSummary.observasi}</span>
+          <span className="text-[22px] font-black leading-none tabular-nums">{mobileSummary.observasi}</span>
           <span
-            className={`text-[9.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
+            className={`text-[12px] min-[390px]:text-[13px] font-bold tracking-[-0.03em] leading-[1.15] text-center whitespace-normal break-normal max-w-full ${
               quickFilter === "aktif" ? "text-blue-100" : "text-blue-800"
             }`}
           >
@@ -973,15 +992,15 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         <button
           type="button"
           onClick={() => handleSelectQuickFilter("due")}
-          className={`min-w-0 py-2 px-0.5 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+          className={`min-w-0 py-2.5 px-[1px] rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
             quickFilter === "due"
               ? "bg-amber-600 text-white border-amber-600 shadow-2xs"
               : "bg-amber-50/80 text-amber-700 border-amber-200"
           }`}
         >
-          <span className="text-[17px] font-black leading-none tabular-nums">{mobileSummary.varTempo}</span>
+          <span className="text-[22px] font-black leading-none tabular-nums">{mobileSummary.varTempo}</span>
           <span
-            className={`text-[9.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
+            className={`text-[12px] min-[390px]:text-[13px] font-bold tracking-[-0.02em] leading-[1.15] text-center whitespace-normal max-w-full ${
               quickFilter === "due" ? "text-amber-100" : "text-amber-800"
             }`}
           >
@@ -992,15 +1011,15 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         <button
           type="button"
           onClick={() => handleSelectQuickFilter("selesai")}
-          className={`min-w-0 py-2 px-0.5 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+          className={`min-w-0 py-2.5 px-[1px] rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
             quickFilter === "selesai"
               ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
               : "bg-emerald-50/80 text-emerald-700 border-emerald-200"
           }`}
         >
-          <span className="text-[17px] font-black leading-none tabular-nums">{mobileSummary.selesai}</span>
+          <span className="text-[22px] font-black leading-none tabular-nums">{mobileSummary.selesai}</span>
           <span
-            className={`text-[9.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
+            className={`text-[12px] min-[390px]:text-[13px] font-bold tracking-[-0.02em] leading-[1.15] text-center whitespace-normal max-w-full ${
               quickFilter === "selesai" ? "text-emerald-100" : "text-emerald-800"
             }`}
           >
@@ -1011,15 +1030,15 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         <button
           type="button"
           onClick={() => handleSelectQuickFilter("locked")}
-          className={`min-w-0 py-2 px-0.5 rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+          className={`min-w-0 py-2.5 px-[1px] rounded-xl border transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
             quickFilter === "locked"
               ? "bg-slate-700 text-white border-slate-700 shadow-2xs"
               : "bg-slate-100/90 text-slate-700 border-slate-300"
           }`}
         >
-          <span className="text-[17px] font-black leading-none tabular-nums">{mobileSummary.terkunci}</span>
+          <span className="text-[22px] font-black leading-none tabular-nums">{mobileSummary.terkunci}</span>
           <span
-            className={`text-[9.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
+            className={`text-[12px] min-[390px]:text-[13px] font-bold tracking-[-0.02em] leading-[1.15] text-center whitespace-normal max-w-full ${
               quickFilter === "locked" ? "text-slate-200" : "text-slate-600"
             }`}
           >
@@ -1107,11 +1126,11 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
       <div className="relative sm:sticky sm:top-0 z-20 rounded-xl sm:rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-xs p-2.5 sm:p-4 shadow-xs sm:shadow-sm space-y-2 sm:space-y-2.5">
         {/* Baris Judul + Tarik Data Khusus HP */}
         <div className="flex sm:hidden items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-[14px] font-black text-slate-900 leading-tight truncate">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[17px] font-black text-slate-900 leading-tight">
               Daftar Pasien
             </h2>
-            <div className="text-[11px] text-slate-500 font-medium truncate whitespace-nowrap mt-0.5">
+            <div className="text-[14px] text-slate-600 font-medium leading-snug whitespace-normal break-words mt-0.5">
               Terakhir ditarik: {lastSyncedAt || "Belum ditarik"}
             </div>
           </div>
@@ -1120,10 +1139,10 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             type="button"
             onClick={handleSyncFromGoogleSheets}
             disabled={isSyncingSheets}
-            className="shrink-0 h-[38px] min-h-[38px] px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 text-[12px] font-bold transition cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+            className="shrink-0 h-[44px] min-h-[44px] px-3.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 text-[15px] font-bold transition cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             title="Tarik seluruh data laporan terbaru dari Google Spreadsheet"
           >
-            <RefreshCw size={13} className={`text-emerald-700 shrink-0 ${isSyncingSheets ? "animate-spin" : ""}`} />
+            <RefreshCw size={15} className={`text-emerald-700 shrink-0 ${isSyncingSheets ? "animate-spin" : ""}`} />
             <span>{isSyncingSheets ? "Sinkron..." : "Tarik Data"}</span>
           </button>
         </div>
@@ -1131,20 +1150,20 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         <div className="flex flex-row items-center justify-between gap-2">
           {/* Search Input (full width di HP) */}
           <div className="relative flex-1 min-w-0">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
             <input
               id="input-search-monitoring-patient"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari nama pasien"
-              className="w-full pl-9 pr-14 py-2 rounded-xl border border-slate-300 bg-white text-[16px] sm:text-sm text-slate-800 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition min-h-[40px] h-[40px] sm:h-auto sm:min-h-0"
+              className="w-full pl-9 pr-16 py-2 rounded-xl border border-slate-300 bg-white text-[16px] sm:text-sm text-slate-900 placeholder-slate-500 sm:placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition min-h-[44px] h-[44px] sm:h-auto sm:min-h-0"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-500 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[14px] sm:text-[11px] font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded cursor-pointer"
               >
                 Clear
               </button>
@@ -1192,15 +1211,15 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
         </div>
 
         {/* Mobile Quick Filter Chips (geser horizontal dengan fade gradien jelas di tepi kanan) */}
-        <div className="relative sm:hidden border-t border-slate-100 pt-1.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar ghpr-chip-rail pr-8 -mx-0.5 px-0.5">
+        <div className="relative sm:hidden border-t border-slate-100 pt-2">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar ghpr-chip-rail pr-10 -mx-0.5 px-0.5">
             <button
               type="button"
               onClick={() => handleSelectQuickFilter("all")}
-              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+              className={`shrink-0 px-3.5 h-[44px] min-h-[44px] rounded-xl text-[15px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
                 quickFilter === "all"
                   ? "bg-slate-900 text-white shadow-2xs"
-                  : "bg-slate-100 text-slate-700"
+                  : "bg-slate-100 text-slate-800"
               }`}
             >
               Semua ({stats.total})
@@ -1209,7 +1228,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             <button
               type="button"
               onClick={() => handleSelectQuickFilter("due")}
-              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+              className={`shrink-0 px-3.5 h-[44px] min-h-[44px] rounded-xl text-[15px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
                 quickFilter === "due"
                   ? "bg-amber-600 text-white shadow-2xs"
                   : "bg-amber-50 text-amber-800 border border-amber-200"
@@ -1221,7 +1240,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             <button
               type="button"
               onClick={() => handleSelectQuickFilter("aktif")}
-              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+              className={`shrink-0 px-3.5 h-[44px] min-h-[44px] rounded-xl text-[15px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
                 quickFilter === "aktif"
                   ? "bg-blue-600 text-white shadow-2xs"
                   : "bg-blue-50 text-blue-800 border border-blue-200"
@@ -1233,7 +1252,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             <button
               type="button"
               onClick={() => handleSelectQuickFilter("selesai")}
-              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+              className={`shrink-0 px-3.5 h-[44px] min-h-[44px] rounded-xl text-[15px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
                 quickFilter === "selesai"
                   ? "bg-emerald-600 text-white shadow-2xs"
                   : "bg-emerald-50 text-emerald-800 border border-emerald-200"
@@ -1245,7 +1264,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             <button
               type="button"
               onClick={() => handleSelectQuickFilter("locked")}
-              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+              className={`shrink-0 px-3.5 h-[44px] min-h-[44px] rounded-xl text-[15px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
                 quickFilter === "locked"
                   ? "bg-slate-700 text-white shadow-2xs"
                   : "bg-slate-100 text-slate-700 border border-slate-300"
@@ -1257,7 +1276,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             <button
               type="button"
               onClick={() => handleSelectQuickFilter("incomplete")}
-              className={`shrink-0 px-2.5 h-[32px] rounded-lg text-[12px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
+              className={`shrink-0 px-3.5 h-[44px] min-h-[44px] rounded-xl text-[15px] font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center ${
                 quickFilter === "incomplete"
                   ? "bg-rose-600 text-white shadow-2xs"
                   : "bg-rose-50 text-rose-800 border border-rose-200"
@@ -1268,7 +1287,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
           </div>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute right-0 top-1.5 bottom-0 w-9 bg-linear-to-l from-white via-white/85 to-transparent"
+            className="pointer-events-none absolute right-0 top-2 bottom-0 w-9 bg-linear-to-l from-white via-white/85 to-transparent"
           />
         </div>
 
@@ -1318,7 +1337,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             {/* Filter Kelurahan */}
             <div className="flex items-center gap-1.5">
               <MapPin size={12} className="text-slate-400 shrink-0" />
-              {currentUser.isKoordinator ? (
+              {currentUser?.isKoordinator ? (
                 <select
                   id="filter-kelurahan-select"
                   value={selectedKelurahanFilter}
@@ -1336,7 +1355,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 border border-blue-200 px-2 py-1 font-bold text-blue-800 text-[11px] whitespace-nowrap">
                   <ShieldCheck size={11} className="text-blue-600 shrink-0" />
-                  Kel. {currentUser.kelurahan}
+                  Kel. {currentUser?.kelurahan || ""}
                 </span>
               )}
             </div>
@@ -1381,9 +1400,9 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
           </div>
         </div>
 
-        {/* Baris Hasil Filter (HP: 1 baris ringkas 12px + Filter & Urut; Desktop: seperti semula) */}
-        <div className="flex flex-nowrap sm:flex-wrap items-center justify-between gap-1.5 sm:gap-2 text-[12px] sm:text-[11px] text-slate-600 font-medium pt-0.5 sm:pt-1">
-          <span className="min-w-0 truncate">
+        {/* Baris Hasil Filter (HP: wrap rapi min 14px + Filter & Urut 44px; Desktop: seperti semula) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[14px] sm:text-[11px] text-slate-600 font-medium pt-0.5 sm:pt-1">
+          <span className="min-w-0 leading-snug whitespace-normal break-words">
             {quickFilter === "incomplete" ? (
               <>
                 <span className="sm:hidden">
@@ -1395,7 +1414,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               </>
             ) : (
               <>
-                Menampilkan <b className="text-slate-900">{displayedPatients.length}</b> dari <b className="text-slate-900">{completeRegionList.length}</b><span className="hidden min-[380px]:inline"> pasien</span>
+                Menampilkan <b className="text-slate-900">{displayedPatients.length}</b> dari <b className="text-slate-900">{completeRegionList.length}</b> pasien
               </>
             )}
             <span className="hidden sm:inline">
@@ -1409,20 +1428,20 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             </span>
           </span>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {(selectedKelurahanFilter !== (currentUser.isKoordinator ? "Semua" : currentUser.kelurahan) ||
+          <div className="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
+            {(selectedKelurahanFilter !== (currentUser?.isKoordinator ? "Semua" : (currentUser?.kelurahan || "Semua")) ||
               statusFilter !== "Semua" ||
               quickFilter !== "all" ||
               searchQuery.trim() !== "") && (
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedKelurahanFilter(currentUser.isKoordinator ? "Semua" : currentUser.kelurahan);
+                  setSelectedKelurahanFilter(currentUser?.isKoordinator ? "Semua" : (currentUser?.kelurahan || "Semua"));
                   setStatusFilter("Semua");
                   setQuickFilter("all");
                   setSearchQuery("");
                 }}
-                className="underline text-blue-700 hover:text-blue-900 font-bold shrink-0 cursor-pointer text-[12px] sm:text-[11px] whitespace-nowrap"
+                className="underline text-blue-700 hover:text-blue-900 font-bold shrink-0 cursor-pointer text-[14px] sm:text-[11px] min-h-[44px] sm:min-h-0 inline-flex items-center whitespace-nowrap"
               >
                 Reset
               </button>
@@ -1432,16 +1451,16 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               id="btn-mobile-filter-sort"
               type="button"
               onClick={() => setIsFilterSheetOpen(true)}
-              className={`sm:hidden inline-flex items-center gap-1 px-2 h-[34px] min-h-[34px] rounded-lg border text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap ${
+              className={`sm:hidden inline-flex items-center gap-1.5 px-3.5 h-[44px] min-h-[44px] rounded-xl border text-[15px] font-bold transition cursor-pointer whitespace-nowrap ${
                 activeAdvancedFilterCount > 0
                   ? "bg-blue-50 text-blue-800 border-blue-300"
-                  : "bg-slate-50 text-slate-700 border-slate-300"
+                  : "bg-slate-50 text-slate-800 border-slate-300"
               }`}
             >
-              <SlidersHorizontal size={12} className="shrink-0" />
+              <SlidersHorizontal size={15} className="shrink-0" />
               <span>Filter & Urut</span>
               {activeAdvancedFilterCount > 0 && (
-                <span className="px-1 rounded-full bg-blue-600 text-white text-[10px] font-black leading-tight">
+                <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[13px] font-black leading-none">
                   {activeAdvancedFilterCount}
                 </span>
               )}
@@ -1801,12 +1820,12 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                 const deadlineFull = access.effectiveDeadlineYmd ? formatShortIndoDate(access.effectiveDeadlineYmd) : "";
 
                 let compactTimeLine = "";
-                let compactTimeTone = "text-slate-500";
+                let compactTimeTone = "text-slate-600";
                 if (isEffectivelyLocked && access.isExpired) {
                   compactTimeLine = deadlineFull
                     ? `Terkunci • koreksi berakhir ${deadlineFull}`
                     : "Terkunci • masa koreksi berakhir";
-                  compactTimeTone = "text-slate-500";
+                  compactTimeTone = "text-slate-600";
                 } else if (access.statusBadgeType === "missing_date") {
                   compactTimeLine = "Tanggal kejadian belum diisi";
                   compactTimeTone = "text-amber-700 font-semibold";
@@ -1825,145 +1844,146 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                 return (
                   <div
                     key={patient.id_kasus}
-                    className="rounded-[14px] border border-slate-200 bg-white p-3 relative shadow-2xs"
+                    className="rounded-[14px] border border-slate-200 bg-white p-3.5 relative shadow-2xs"
                   >
-                    {/* Baris 1: Nama pasien 15px (maks 2 baris, tanpa truncate) | Badge status klinis + Menu 3 titik */}
-                    <div className="flex items-start justify-between gap-1.5 min-w-0">
-                      <h4 className="text-[15px] font-bold text-slate-900 leading-[1.25] line-clamp-2 break-words flex-1 min-w-0">
+                    {/* Baris 1: Nama pasien 15px (maks 2 baris, tanpa diperbesar) + Menu 3 titik */}
+                    <div className="flex items-start justify-between gap-2 min-w-0">
+                      <h4 className="text-[15px] font-bold text-slate-900 leading-[1.3] line-clamp-2 break-words flex-1 min-w-0">
                         {patient.namaKorban && patient.namaKorban.trim()
                           ? patient.namaKorban
                           : "Nama belum diisi"}
                       </h4>
 
-                      <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
-                        <span
-                          className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold border leading-tight whitespace-nowrap ${mobileBadgeClass}`}
+                      <div className="relative shrink-0 -mr-2 -mt-2">
+                        <button
+                          id={`btn-card-menu-${patient.id_kasus}`}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenCardMenuId(isMenuOpen ? null : patient.id_kasus);
+                          }}
+                          className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-xl hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                          aria-label="Menu lainnya"
+                          aria-expanded={isMenuOpen}
                         >
-                          {mobileBadgeText}
-                        </span>
+                          <MoreVertical size={18} />
+                        </button>
 
-                        <div className="relative shrink-0 -mr-2 -mt-2">
-                          <button
-                            id={`btn-card-menu-${patient.id_kasus}`}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenCardMenuId(isMenuOpen ? null : patient.id_kasus);
-                            }}
-                            className="w-[40px] h-[40px] min-w-[40px] min-h-[40px] rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
-                            aria-label="Menu lainnya"
-                            aria-expanded={isMenuOpen}
+                        {isMenuOpen && (
+                          <div
+                            className="absolute right-1 top-full mt-0 z-30 w-52 rounded-xl border border-slate-200 bg-white shadow-xl py-1.5"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <MoreVertical size={17} />
-                          </button>
-
-                          {isMenuOpen && (
-                            <div
-                              className="absolute right-1 top-full mt-0 z-30 w-48 rounded-xl border border-slate-200 bg-white shadow-xl py-1.5"
-                              onClick={(e) => e.stopPropagation()}
+                            <button
+                              id={`btn-edit-full-mob-${patient.id_kasus}`}
+                              type="button"
+                              onClick={() => {
+                                setOpenCardMenuId(null);
+                                requestEditPatient(patient, "form");
+                              }}
+                              className={`w-full px-3.5 py-2.5 text-left text-[15px] font-bold flex items-center gap-2.5 cursor-pointer min-h-[46px] ${
+                                access.canEdit
+                                  ? "text-blue-700 hover:bg-blue-50"
+                                  : "text-slate-600 hover:bg-slate-50"
+                              }`}
                             >
+                              {access.canEdit ? (
+                                <Edit3 size={16} className="shrink-0" />
+                              ) : (
+                                <Lock size={16} className="shrink-0" />
+                              )}
+                              <span>Form PE</span>
+                            </button>
+
+                            {onPrintPatientCase && (
                               <button
-                                id={`btn-edit-full-mob-${patient.id_kasus}`}
+                                id={`btn-print-patient-mob-${patient.id_kasus}`}
                                 type="button"
                                 onClick={() => {
                                   setOpenCardMenuId(null);
-                                  requestEditPatient(patient, "form");
+                                  onPrintPatientCase(patient);
                                 }}
-                                className={`w-full px-3.5 py-2.5 text-left text-[13px] font-bold flex items-center gap-2.5 cursor-pointer min-h-[42px] ${
-                                  access.canEdit
-                                    ? "text-blue-700 hover:bg-blue-50"
-                                    : "text-slate-500 hover:bg-slate-50"
-                                }`}
+                                className="w-full px-3.5 py-2.5 text-left text-[15px] font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2.5 cursor-pointer min-h-[46px]"
                               >
-                                {access.canEdit ? (
-                                  <Edit3 size={15} className="shrink-0" />
-                                ) : (
-                                  <Lock size={15} className="shrink-0" />
-                                )}
-                                <span>Form PE</span>
+                                <Printer size={16} className="shrink-0" />
+                                <span>Cetak</span>
                               </button>
+                            )}
 
-                              {onPrintPatientCase && (
-                                <button
-                                  id={`btn-print-patient-mob-${patient.id_kasus}`}
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenCardMenuId(null);
-                                    onPrintPatientCase(patient);
-                                  }}
-                                  className="w-full px-3.5 py-2.5 text-left text-[13px] font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2.5 cursor-pointer min-h-[42px]"
-                                >
-                                  <Printer size={15} className="shrink-0" />
-                                  <span>Cetak</span>
-                                </button>
-                              )}
+                            {isAdminKoordinator && access.isExpired && (
+                              <button
+                                id={`btn-unlock-7d-mob-${patient.id_kasus}`}
+                                type="button"
+                                disabled={unlockingPatientId === patient.id_kasus}
+                                onClick={() => {
+                                  setOpenCardMenuId(null);
+                                  handleAdminUnlock7Days(patient);
+                                }}
+                                className="w-full px-3.5 py-2.5 text-left text-[15px] font-bold text-indigo-700 hover:bg-indigo-50 flex items-center gap-2.5 cursor-pointer disabled:opacity-50 min-h-[46px]"
+                              >
+                                <Unlock size={16} className="shrink-0" />
+                                <span>Buka Kunci 7 Hari</span>
+                              </button>
+                            )}
 
-                              {isAdminKoordinator && access.isExpired && (
-                                <button
-                                  id={`btn-unlock-7d-mob-${patient.id_kasus}`}
-                                  type="button"
-                                  disabled={unlockingPatientId === patient.id_kasus}
-                                  onClick={() => {
-                                    setOpenCardMenuId(null);
-                                    handleAdminUnlock7Days(patient);
-                                  }}
-                                  className="w-full px-3.5 py-2.5 text-left text-[13px] font-bold text-indigo-700 hover:bg-indigo-50 flex items-center gap-2.5 cursor-pointer disabled:opacity-50 min-h-[42px]"
-                                >
-                                  <Unlock size={15} className="shrink-0" />
-                                  <span>Buka Kunci 7 Hari</span>
-                                </button>
-                              )}
-
-                              {canDelete && (
-                                <button
-                                  id={`btn-delete-patient-mob-${patient.id_kasus}`}
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenCardMenuId(null);
-                                    setSelectedPatientForDelete(patient);
-                                  }}
-                                  className="w-full px-3.5 py-2.5 text-left text-[13px] font-bold text-rose-700 hover:bg-rose-50 flex items-center gap-2.5 cursor-pointer border-t border-slate-100 mt-1 pt-2.5 min-h-[42px]"
-                                >
-                                  <Trash2 size={15} className="shrink-0" />
-                                  <span>Hapus Data</span>
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                            {canDelete && (
+                              <button
+                                id={`btn-delete-patient-mob-${patient.id_kasus}`}
+                                type="button"
+                                onClick={() => {
+                                  setOpenCardMenuId(null);
+                                  setSelectedPatientForDelete(patient);
+                                }}
+                                className="w-full px-3.5 py-2.5 text-left text-[15px] font-bold text-rose-700 hover:bg-rose-50 flex items-center gap-2.5 cursor-pointer border-t border-slate-100 mt-1 pt-2.5 min-h-[46px]"
+                              >
+                                <Trash2 size={16} className="shrink-0" />
+                                <span>Hapus Data</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    {/* Baris 2: ID kasus 11px abu-abu */}
-                    <div className="font-mono text-[11px] font-medium text-slate-500 leading-[14px] truncate mt-0.5">
+                    {/* Baris 2: Badge status klinis pada baris sendiri di bawah nama (tidak terpotong) */}
+                    <div className="mt-1">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[13px] font-bold border leading-snug whitespace-normal break-words max-w-full ${mobileBadgeClass}`}
+                      >
+                        {mobileBadgeText}
+                      </span>
+                    </div>
+
+                    {/* Baris 3: ID kasus minimal 13.5px monospace slate-600 */}
+                    <div className="font-mono text-[13.5px] font-semibold text-slate-600 leading-[1.4] whitespace-normal break-all mt-1.5">
                       {patient.id_kasus}
                     </div>
 
-                    {/* Baris 3: Umur • Kelurahan • Spesies 12px (1 baris) */}
-                    <p className="text-[12px] text-slate-600 leading-[16px] truncate mt-0.5">
+                    {/* Baris 4: Umur • Kelurahan • Spesies minimal 15px line-height 1.45 */}
+                    <p className="text-[15px] text-slate-700 leading-[1.45] whitespace-normal break-words mt-1.5">
                       <span className={age.isMissing ? "text-amber-700 font-semibold" : ""}>
                         {age.text}
                       </span>
                       {" • "}
-                      <span className="font-semibold text-slate-800">{formatPatientKelurahan(patient.kelurahan)}</span>
+                      <span className="font-semibold text-slate-900">{formatPatientKelurahan(patient.kelurahan)}</span>
                       {" • "}
                       <span>{patient.spesiesHPR || "HPR belum diisi"}</span>
                     </p>
 
-                    {/* Baris 4: Info waktu ringkas 11px */}
+                    {/* Baris 5: Info waktu ringkas minimal 14px slate-600 */}
                     {compactTimeLine && (
-                      <div className={`text-[11px] leading-[15px] truncate mt-0.5 flex items-center gap-1 ${compactTimeTone}`}>
+                      <div className={`text-[14px] leading-[1.45] whitespace-normal break-words mt-1 flex items-start gap-1.5 ${compactTimeTone}`}>
                         {isEffectivelyLocked && access.isExpired && (
-                          <Lock size={10} className="shrink-0" />
+                          <Lock size={14} className="shrink-0 mt-1" />
                         )}
-                        <span className="truncate">{compactTimeLine}</span>
+                        <span className="min-w-0">{compactTimeLine}</span>
                       </div>
                     )}
 
                     {/* Progress bar HANYA untuk observasi aktif atau masa koreksi (sembunyi jika selesai & terkunci) */}
                     {showProgressBar && (
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                      <div className="mt-2 flex items-center gap-2">
+                        <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-300 ${
                               animalInfo.isAbnormal
@@ -1975,30 +1995,30 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                             style={{ width: `${access.isIncidentDateMissing ? 0 : percent}%` }}
                           />
                         </div>
-                        <span className="text-[10.5px] font-bold text-slate-600 tabular-nums shrink-0">
+                        <span className="text-[13.5px] font-bold text-slate-600 tabular-nums shrink-0">
                           {access.isIncidentDateMissing ? "-" : `${obsDay}/14 (${percent}%)`}
                         </span>
                       </div>
                     )}
 
-                    {/* Tombol Aksi: tinggi 40px */}
-                    <div className="flex items-center gap-2 mt-1.5">
+                    {/* Tombol Aksi: tinggi minimal 44px, teks 15px */}
+                    <div className="flex items-center gap-2 mt-2.5">
                       {!isEffectivelyLocked ? (
                         <>
                           <button
                             type="button"
                             onClick={() => requestEditPatient(patient, "update")}
-                            className="w-[60%] h-[40px] min-h-[40px] px-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-[13px] font-bold transition shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="w-[60%] h-[44px] min-h-[44px] px-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-[15px] font-bold transition shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
                           >
-                            <Activity size={15} className="shrink-0" />
+                            <Activity size={16} className="shrink-0" />
                             <span>Update</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => setSelectedPatientForDetail(patient)}
-                            className="w-[40%] h-[40px] min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 border border-slate-200 text-[13px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="w-[40%] h-[44px] min-h-[44px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 border border-slate-200 text-[15px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
                           >
-                            <Eye size={15} className="shrink-0" />
+                            <Eye size={16} className="shrink-0" />
                             <span>Detail</span>
                           </button>
                         </>
@@ -2007,17 +2027,17 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                           <button
                             type="button"
                             onClick={() => setLockedModalInfo({ patient, access })}
-                            className="w-[60%] h-[40px] min-h-[40px] px-2.5 rounded-xl bg-white hover:bg-slate-50 active:scale-[0.99] text-slate-700 border border-slate-300 text-[12px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                            className="w-[62%] min-h-[44px] py-2 px-2.5 rounded-xl bg-white hover:bg-slate-50 active:scale-[0.99] text-slate-700 border border-slate-300 text-[14px] font-bold leading-tight transition flex items-center justify-center gap-1.5 cursor-pointer text-center"
                           >
-                            <Unlock size={14} className="shrink-0 text-slate-600" />
-                            <span className="truncate">Lihat / Buka Kunci</span>
+                            <Unlock size={15} className="shrink-0 text-slate-600" />
+                            <span>Lihat / Buka Kunci</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => setSelectedPatientForDetail(patient)}
-                            className="w-[40%] h-[40px] min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 border border-slate-200 text-[13px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="w-[38%] h-[44px] min-h-[44px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 border border-slate-200 text-[15px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
                           >
-                            <Eye size={15} className="shrink-0" />
+                            <Eye size={16} className="shrink-0" />
                             <span>Detail</span>
                           </button>
                         </>
@@ -2025,9 +2045,9 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                         <button
                           type="button"
                           onClick={() => setSelectedPatientForDetail(patient)}
-                          className="w-full h-[40px] min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 border border-slate-200 text-[13px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="w-full h-[44px] min-h-[44px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 border border-slate-200 text-[15px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <Eye size={15} className="shrink-0" />
+                          <Eye size={16} className="shrink-0" />
                           <span>Detail</span>
                         </button>
                       )}
@@ -2057,7 +2077,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
               <AlertTriangle size={16} className="text-amber-700 shrink-0 sm:w-[18px] sm:h-[18px]" />
               <div className="min-w-0">
-                <h3 className="text-[12.5px] sm:text-sm font-bold text-amber-950 leading-snug truncate">
+                <h3 className="text-[15px] sm:text-sm font-bold text-amber-950 leading-snug whitespace-normal sm:truncate">
                   <span className="sm:hidden">Data Belum Lengkap ({incompleteRegionList.length})</span>
                   <span className="hidden sm:inline">
                     Data Belum Lengkap ({incompleteRegionList.length}) - perlu dilengkapi atau dihapus Admin
@@ -2068,16 +2088,16 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 sm:bg-transparent border border-amber-300 sm:border-0 px-2 sm:px-0 py-1 sm:py-0 text-[11px] sm:text-xs font-bold text-amber-900 sm:text-amber-800 shrink-0 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 sm:bg-transparent border border-amber-300 sm:border-0 px-2.5 sm:px-0 py-1.5 sm:py-0 text-[13.5px] sm:text-xs font-bold text-amber-900 sm:text-amber-800 shrink-0 whitespace-nowrap">
               <span className="sm:hidden">{isIncompleteOpen ? "Tutup" : "Buka"}</span>
-              {isIncompleteOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              {isIncompleteOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </span>
           </button>
 
           {isIncompleteOpen && (
             <div className="divide-y divide-amber-200/70 border-t border-amber-200 bg-white">
               {incompleteRegionList.length === 0 ? (
-                <div className="p-4 sm:p-5 text-center text-xs font-medium text-slate-500">
+                <div className="p-4 sm:p-5 text-center text-[14px] sm:text-xs font-medium text-slate-600 sm:text-slate-500">
                   Tidak ada data belum lengkap pada wilayah atau kata kunci saat ini.
                 </div>
               ) : (
@@ -2088,16 +2108,16 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                     <div
                       key={patient.id_kasus}
                       id={`incomplete-card-${patient.id_kasus}`}
-                      className="p-2.5 sm:p-4 space-y-1.5 sm:space-y-2.5"
+                      className="p-3 sm:p-4 space-y-2 sm:space-y-2.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className="font-mono text-[11.5px] sm:text-[12px] font-bold text-slate-900 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded inline-block truncate max-w-full">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-mono text-[13.5px] sm:text-[12px] font-bold text-slate-800 sm:text-slate-900 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded inline-block break-all whitespace-normal max-w-full">
                               {patient.id_kasus || "Tanpa ID"}
                             </span>
-                            <span className="text-[11px] sm:text-[12px] text-slate-600 whitespace-nowrap">
-                              {entryDate} • <span className="font-medium text-slate-700">{formatPatientKelurahan(patient.kelurahan)}</span>
+                            <span className="text-[14px] sm:text-[12px] text-slate-600 whitespace-normal">
+                              {entryDate} • <span className="font-semibold text-slate-800">{formatPatientKelurahan(patient.kelurahan)}</span>
                             </span>
                           </div>
                         </div>
@@ -2107,12 +2127,12 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="hidden sm:inline text-[11px] font-semibold text-slate-600">Field kosong:</span>
                         {reasons.map((r) => (
                           <span
                             key={r}
-                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[10.5px] sm:text-[11px] font-bold leading-tight"
+                            className="inline-flex items-center px-2 py-1 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[13px] sm:text-[11px] font-bold leading-tight"
                           >
                             {r}
                           </span>
@@ -2123,9 +2143,9 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                         <button
                           type="button"
                           onClick={() => requestEditPatient(patient, "form")}
-                          className="flex-1 sm:flex-none h-[36px] min-h-[36px] sm:h-auto sm:min-h-0 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[12px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="flex-1 sm:flex-none h-[44px] min-h-[44px] sm:h-auto sm:min-h-0 px-3 sm:px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[15px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
-                          <Edit3 size={13} className="shrink-0" />
+                          <Edit3 size={15} className="shrink-0" />
                           <span className="sm:hidden">Lengkapi</span>
                           <span className="hidden sm:inline">Lengkapi lewat Form PE</span>
                         </button>
@@ -2135,9 +2155,9 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                             id={`btn-delete-incomplete-${patient.id_kasus}`}
                             type="button"
                             onClick={() => setSelectedPatientForDelete(patient)}
-                            className="h-[36px] min-h-[36px] sm:h-auto sm:min-h-0 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[12px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                            className="h-[44px] min-h-[44px] sm:h-auto sm:min-h-0 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[15px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                           >
-                            <Trash2 size={13} className="shrink-0" />
+                            <Trash2 size={15} className="shrink-0" />
                             <span>Hapus</span>
                           </button>
                         )}
@@ -2164,11 +2184,11 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
           id="btn-fab-new-patient-mobile"
           type="button"
           onClick={onNewInputCase}
-          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-30 sm:hidden h-13 w-13 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white shadow-xl flex items-center justify-center transition cursor-pointer ring-4 ring-white"
+          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-30 sm:hidden h-14 w-14 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white shadow-xl flex items-center justify-center transition cursor-pointer ring-4 ring-white"
           aria-label="Input Pasien Baru"
           title="Input Pasien Baru"
         >
-          <Plus size={24} strokeWidth={2.75} />
+          <Plus size={26} strokeWidth={2.75} />
         </button>
       )}
 
@@ -2202,11 +2222,11 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               <div className="space-y-1.5">
                 <label
                   htmlFor="mobile-filter-kelurahan"
-                  className="text-[13px] font-bold text-slate-700 block"
+                  className="text-[15px] font-bold text-slate-800 block"
                 >
                   Wilayah Domisili
                 </label>
-                {currentUser.isKoordinator ? (
+                {currentUser?.isKoordinator ? (
                   <select
                     id="mobile-filter-kelurahan"
                     value={selectedKelurahanFilter}
@@ -2221,9 +2241,9 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
                     ))}
                   </select>
                 ) : (
-                  <div className="min-h-[48px] rounded-xl border border-blue-200 bg-blue-50 px-3 flex items-center gap-2 text-[14px] font-bold text-blue-800">
+                  <div className="min-h-[48px] rounded-xl border border-blue-200 bg-blue-50 px-3 flex items-center gap-2 text-[15px] font-bold text-blue-800">
                     <ShieldCheck size={16} className="text-blue-600 shrink-0" />
-                    <span>Kel. {currentUser.kelurahan}</span>
+                    <span>Kel. {currentUser?.kelurahan || ""}</span>
                   </div>
                 )}
               </div>
@@ -2232,7 +2252,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               <div className="space-y-1.5">
                 <label
                   htmlFor="mobile-filter-status"
-                  className="text-[13px] font-bold text-slate-700 block"
+                  className="text-[15px] font-bold text-slate-800 block"
                 >
                   Status Pemantauan
                 </label>
@@ -2257,7 +2277,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               <div className="space-y-1.5">
                 <label
                   htmlFor="mobile-sort-select"
-                  className="text-[13px] font-bold text-slate-700 block"
+                  className="text-[15px] font-bold text-slate-800 block"
                 >
                   Urutkan Daftar
                 </label>
@@ -2279,20 +2299,20 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedKelurahanFilter(currentUser.isKoordinator ? "Semua" : currentUser.kelurahan);
+                  setSelectedKelurahanFilter(currentUser?.isKoordinator ? "Semua" : (currentUser?.kelurahan || "Semua"));
                   setStatusFilter("Semua");
                   setQuickFilter("all");
                   setSortBy("priority");
                   setIsFilterSheetOpen(false);
                 }}
-                className="flex-1 min-h-[48px] rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[14px] font-bold transition cursor-pointer"
+                className="flex-1 min-h-[48px] rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[15px] font-bold transition cursor-pointer"
               >
                 Reset
               </button>
               <button
                 type="button"
                 onClick={() => setIsFilterSheetOpen(false)}
-                className="flex-[1.5] min-h-[48px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[14px] font-bold transition shadow-xs cursor-pointer"
+                className="flex-[1.5] min-h-[48px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[15px] font-bold transition shadow-xs cursor-pointer"
               >
                 Terapkan
               </button>
@@ -2354,7 +2374,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                 {lockedModalInfo.access.blockReason === "expired"
                   ? "Masa koreksi 7 hari setelah selesai observasi sudah berakhir. Hubungi Admin/Koordinator untuk membuka kunci data pasien ini."
-                  : `Pasien ini berdomisili di Kel. ${lockedModalInfo.access.domisiliKelurahan || "-"}. Anda hanya dapat mengedit data pasien sesuai wilayah tugas Anda (Kel. ${currentUser.kelurahan}).`}
+                  : `Pasien ini berdomisili di Kel. ${lockedModalInfo.access.domisiliKelurahan || "-"}. Anda hanya dapat mengedit data pasien sesuai wilayah tugas Anda (Kel. ${currentUser?.kelurahan || "-"}).`}
               </p>
               {lockedModalInfo.access.blockReason === "expired" && lockedModalInfo.access.effectiveDeadlineYmd && (
                 <p className="text-[11px] font-semibold text-slate-500">
@@ -2488,7 +2508,7 @@ export const PatientMonitoringDashboard: React.FC<PatientMonitoringDashboardProp
               Konfirmasi Keluar (Log Out)
             </h3>
             <p className="text-xs text-slate-600 mb-6 leading-relaxed">
-              Apakah Anda yakin ingin keluar dari akun <span className="font-bold text-slate-800">{currentUser.nama}</span>? Anda akan dialihkan ke layar login petugas.
+              Apakah Anda yakin ingin keluar dari akun <span className="font-bold text-slate-800">{currentUser?.nama || "Petugas"}</span>? Anda akan dialihkan ke layar login petugas.
             </p>
             <div className="flex items-center gap-3">
               <button

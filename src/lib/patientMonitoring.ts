@@ -744,10 +744,10 @@ export function canUserDeleteCases(user?: UserAccessProfile | null): boolean {
 // Helper filter data valid untuk kartu statistik, badge, dan infografis publik
 // (Mengecualikan record tanpa nama atau dengan kode kasus diawali TEST)
 export function isValidStatsRecord(patient?: PatientMonitoringItem | null): boolean {
-  if (!patient) return false;
-  const idUpper = (patient.id_kasus || "").trim().toUpperCase();
+  if (!patient || typeof patient !== "object") return false;
+  const idUpper = String(patient.id_kasus || "").trim().toUpperCase();
   if (idUpper.startsWith("TEST")) return false;
-  const namaTrim = (patient.namaKorban || "").trim().toLowerCase();
+  const namaTrim = String(patient.namaKorban || "").trim().toLowerCase();
   if (!namaTrim || namaTrim === "-" || namaTrim === "tanpa nama") return false;
   return true;
 }
@@ -1616,7 +1616,10 @@ export function getAllPatients(): PatientMonitoringItem[] {
       if (Array.isArray(parsed) && parsed.length > 0) {
         // Otomatis bersihkan data dummy demo lama agar tidak bercampur dengan data riil dari Google Sheets
         list = parsed.filter(
-          (p) => !DUMMY_DEMO_CASE_IDS.has((p.id_kasus || "").trim().toLowerCase())
+          (p) =>
+            p &&
+            typeof p === "object" &&
+            !DUMMY_DEMO_CASE_IDS.has(String(p.id_kasus || "").trim().toLowerCase())
         );
       }
     }
@@ -1625,9 +1628,13 @@ export function getAllPatients(): PatientMonitoringItem[] {
   }
 
   // Filter daftar pasien yang telah dibersihkan / diarsipkan dari layar oleh admin
-  const dismissedSet = new Set(getDismissedPatientIds().map((id) => id.trim().toLowerCase()));
+  const dismissedSet = new Set(
+    getDismissedPatientIds().map((id) => String(id || "").trim().toLowerCase())
+  );
   if (dismissedSet.size > 0) {
-    list = list.filter((p) => !dismissedSet.has((p.id_kasus || "").trim().toLowerCase()));
+    list = list.filter(
+      (p) => p && typeof p === "object" && !dismissedSet.has(String(p.id_kasus || "").trim().toLowerCase())
+    );
   }
 
   // Deduplikasi ketat berdasarkan ID Kasus dan sanitasi riwayatLog agar tidak duplikat
@@ -1635,7 +1642,8 @@ export function getAllPatients(): PatientMonitoringItem[] {
   const seenIds = new Set<string>();
 
   for (const p of list) {
-    const idClean = (p.id_kasus || "").trim().toLowerCase();
+    if (!p || typeof p !== "object") continue;
+    const idClean = String(p.id_kasus || "").trim().toLowerCase();
     if (idClean) {
       if (seenIds.has(idClean)) continue;
       seenIds.add(idClean);
@@ -1663,9 +1671,9 @@ export function saveAllPatients(patients: PatientMonitoringItem[]): void {
 }
 
 // Helper normalisasi nama kelurahan agar pencocokan toleran terhadap format penulisan
-export function normalizeKelurahanName(str: string): string {
-  if (!str) return "";
-  return str
+export function normalizeKelurahanName(str?: string | null): string {
+  if (str === null || str === undefined) return "";
+  return String(str)
     .toLowerCase()
     .replace(/^(kelurahan|kel\.|kel|desa)\s+/i, "")
     .trim();
@@ -1673,15 +1681,18 @@ export function normalizeKelurahanName(str: string): string {
 
 // Filter Pasien Berdasarkan Hak Akses Pengguna & Filter Kelurahan Domisili Korban
 export function getFilteredPatientsByAccess(
-  user: UserAccessProfile,
+  user?: UserAccessProfile | null,
   selectedKelurahanFilter?: string,
   statusFilter?: string,
   searchQuery?: string,
   sourcePatients?: PatientMonitoringItem[]
 ): PatientMonitoringItem[] {
-  const all = sourcePatients && sourcePatients.length > 0 ? sourcePatients : getAllPatients();
+  if (!user) return [];
+  const all = Array.isArray(sourcePatients) ? sourcePatients : getAllPatients();
+  if (!Array.isArray(all)) return [];
 
   return all.filter((item) => {
+    if (!item || typeof item !== "object") return false;
     // 1. Hak Akses Kelurahan Pengguna - Mengacu pada Kelurahan Domisili Korban
     const domisiliKorban = item.kelurahanDomisili || item.kelurahan || "Sananwetan";
     const itemKelDomisili = normalizeKelurahanName(domisiliKorban);
@@ -1689,14 +1700,24 @@ export function getFilteredPatientsByAccess(
     if (!user.isKoordinator && user.kelurahan !== "Semua") {
       // Petugas hanya memantau pasien di kelurahan domisilinya
       const userKel = normalizeKelurahanName(user.kelurahan);
-      if (itemKelDomisili !== userKel && !itemKelDomisili.includes(userKel) && !userKel.includes(itemKelDomisili)) {
+      if (
+        userKel &&
+        itemKelDomisili !== userKel &&
+        !itemKelDomisili.includes(userKel) &&
+        !userKel.includes(itemKelDomisili)
+      ) {
         return false;
       }
     } else {
       // Koordinator / Admin bisa filter kelurahan domisili secara bebas
       if (selectedKelurahanFilter && selectedKelurahanFilter !== "Semua") {
         const selKel = normalizeKelurahanName(selectedKelurahanFilter);
-        if (itemKelDomisili !== selKel && !itemKelDomisili.includes(selKel) && !selKel.includes(itemKelDomisili)) {
+        if (
+          selKel &&
+          itemKelDomisili !== selKel &&
+          !itemKelDomisili.includes(selKel) &&
+          !selKel.includes(itemKelDomisili)
+        ) {
           return false;
         }
       }
@@ -1710,17 +1731,17 @@ export function getFilteredPatientsByAccess(
     }
 
     // 3. Filter Pencarian Teks
-    if (searchQuery && searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      const nama = (item.namaKorban || "").toLowerCase();
-      const id = (item.id_kasus || "").toLowerCase();
-      const alamat = (item.alamatKorban || "").toLowerCase();
-      const alamatTKP = (item.alamatKejadian || "").toLowerCase();
-      const hpr = (item.spesiesHPR || "").toLowerCase();
-      const nik = (item.nikKorban || "").toLowerCase();
-      const kelDom = (item.kelurahanDomisili || item.kelurahan || "").toLowerCase();
-      const kelTKP = (item.kelurahanKejadian || "").toLowerCase();
-      const pet = (item.petugasPJ || "").toLowerCase();
+    if (searchQuery && String(searchQuery).trim()) {
+      const q = String(searchQuery).toLowerCase().trim();
+      const nama = String(item.namaKorban || "").toLowerCase();
+      const id = String(item.id_kasus || "").toLowerCase();
+      const alamat = String(item.alamatKorban || "").toLowerCase();
+      const alamatTKP = String(item.alamatKejadian || "").toLowerCase();
+      const hpr = String(item.spesiesHPR || "").toLowerCase();
+      const nik = String(item.nikKorban || "").toLowerCase();
+      const kelDom = String(item.kelurahanDomisili || item.kelurahan || "").toLowerCase();
+      const kelTKP = String(item.kelurahanKejadian || "").toLowerCase();
+      const pet = String(item.petugasPJ || "").toLowerCase();
 
       const match =
         nama.includes(q) ||

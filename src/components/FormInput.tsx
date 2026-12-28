@@ -131,7 +131,7 @@ export const FormInput: React.FC<FormInputProps> = ({
           );
         })()
       )}
-      {helpText && <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500 mt-0.5 leading-snug">{helpText}</p>}
+      {helpText && <p className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500 mt-0.5 leading-snug">{helpText}</p>}
       {errors[k] && (
         <span className="ghpr-field-error text-[14px] md:text-[11px] text-red-600 md:text-rose-600 font-semibold flex items-center gap-1.5 mt-0.5 leading-snug">
           <TriangleAlert size={14} className="shrink-0" />

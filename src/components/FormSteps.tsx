@@ -149,13 +149,13 @@ export const FormSteps: React.FC<FormStepsProps> = ({
     if (errorCount > 0) {
       return (
         <span
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] md:text-[11px] font-bold shrink-0 ${
             isOpen
               ? "bg-red-100 text-red-800 border border-red-300"
               : "bg-red-100 text-red-700 border border-red-300"
           }`}
         >
-          <TriangleAlert size={12} className="shrink-0" />
+          <TriangleAlert size={13} className="shrink-0 md:w-3 md:h-3" />
           <span>{errorCount} wajib</span>
         </span>
       );
@@ -164,13 +164,13 @@ export const FormSteps: React.FC<FormStepsProps> = ({
     if (status === "complete") {
       return (
         <span
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] md:text-[11px] font-bold shrink-0 ${
             isOpen
               ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
               : "bg-emerald-50 text-emerald-800 border border-emerald-300"
           }`}
         >
-          <CheckCircle2 size={12} className="shrink-0" />
+          <CheckCircle2 size={13} className="shrink-0 md:w-3 md:h-3" />
           <span>Lengkap</span>
         </span>
       );
@@ -179,7 +179,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
     if (status === "partial") {
       return (
         <span
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] md:text-[11px] font-bold shrink-0 ${
             isOpen
               ? "bg-amber-100 text-amber-950 border border-amber-200"
               : "bg-amber-50 text-amber-800 border border-amber-300"
@@ -192,7 +192,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
 
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold shrink-0 ${
+        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] md:text-[11px] font-semibold shrink-0 ${
           isOpen
             ? "bg-white/20 text-white border border-white/30"
             : "bg-slate-100 text-slate-600 border border-slate-200"
@@ -391,7 +391,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   Salin dari Lokasi Kejadian (Kel. {formData.kelurahan || "Sananwetan"})
                 </button>
               </div>
-              <p className="text-[13px] md:text-[11px] text-blue-900 md:text-blue-700 mb-4 leading-relaxed">
+              <p className="text-[14px] md:text-[11px] text-blue-900 md:text-blue-700 mb-4 leading-relaxed">
                 Penting: Petugas surveilans kelurahan akan memantau pasien berdasarkan{" "}
                 <b>Kelurahan Domisili Korban</b> ini (bukan dari lokasi kejadian).
               </p>
@@ -550,7 +550,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       : "border-slate-300 md:border-slate-200"
                   }`}
                 />
-                <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">
+                <p className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500">
                   Tanggal gigitan atau kontak HPR.
                 </p>
                 {(errors.tanggalKejadian || errors.waktuKejadian) && (
@@ -587,7 +587,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   }}
                   className="w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                 />
-                <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">
+                <p className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500">
                   Pukul / perkiraan waktu kontak.
                 </p>
               </div>
@@ -603,7 +603,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   onChange={(e) => updateField("tanggalBerkunjungFaskes", e.target.value)}
                   className="w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                 />
-                <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">
+                <p className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500">
                   Tanggal pertama kali berobat ke Faskes.
                 </p>
               </div>
@@ -678,7 +678,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                     className="mt-1 w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                   />
                 )}
-                <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">
+                <p className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500">
                   Disinkronkan dengan Sumber Laporan (Kesimpulan dan Petugas).
                 </p>
               </div>
@@ -743,7 +743,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                     className="mt-1 w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                   />
                 )}
-                <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">
+                <p className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500">
                   Pilihan: Orang tua, Warga, Penderita, Keluarga, atau Lainnya.
                 </p>
                 {errors.sumberInfo && (
@@ -803,7 +803,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                     <ChevronRight className="rotate-90" size={16} />
                   </div>
                 </div>
-                <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">
+                <p className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500">
                   Pilihan: {listKelurahan.join(", ")}. Bisa ketik manual.
                 </p>
                 {errors.kelurahan && (
@@ -1060,9 +1060,9 @@ export const FormSteps: React.FC<FormStepsProps> = ({
               />
             </div>
 
-            <div className="rounded-[10px] md:rounded-lg bg-slate-100 border border-slate-200 p-3.5 flex flex-col md:flex-row md:flex-wrap gap-2.5 md:gap-3 text-xs max-w-full overflow-hidden">
+            <div className="rounded-[10px] md:rounded-lg bg-slate-100 border border-slate-200 p-3.5 flex flex-col md:flex-row md:flex-wrap gap-2.5 md:gap-3 text-[14px] md:text-xs max-w-full overflow-hidden">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-slate-700 md:text-slate-500 uppercase font-bold tracking-wider text-[11px] md:text-[10px]">
+                <span className="text-slate-700 md:text-slate-500 uppercase font-bold tracking-wider text-[13px] md:text-[10px]">
                   Final Kelurahan:
                 </span>
                 <span className="font-mono font-bold text-slate-900 bg-white border border-slate-200 rounded px-2 py-0.5 break-words">
@@ -1070,7 +1070,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                 </span>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-slate-700 md:text-slate-500 uppercase font-bold tracking-wider text-[11px] md:text-[10px]">
+                <span className="text-slate-700 md:text-slate-500 uppercase font-bold tracking-wider text-[13px] md:text-[10px]">
                   Kecamatan:
                 </span>
                 <span className="font-mono font-bold text-slate-900 bg-white border border-slate-200 rounded px-2 py-0.5 break-words">
@@ -1078,7 +1078,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                 </span>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-slate-700 md:text-slate-500 uppercase font-bold tracking-wider text-[11px] md:text-[10px]">
+                <span className="text-slate-700 md:text-slate-500 uppercase font-bold tracking-wider text-[13px] md:text-[10px]">
                   Kab/Kota:
                 </span>
                 <span className="font-mono font-bold text-slate-900 bg-white border border-slate-200 rounded px-2 py-0.5 break-words">
@@ -1103,7 +1103,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
               <div className="h-8 w-8 rounded-lg bg-blue-700 text-white flex items-center justify-center shrink-0">
                 <Clock size={16} />
               </div>
-              <p className="text-[13px] md:text-xs leading-relaxed text-slate-700 md:text-slate-600">
+              <p className="text-[14px] md:text-xs leading-relaxed text-slate-700 md:text-slate-600">
                 <b className="text-blue-800 md:text-blue-700 font-bold">Catatan Surveilans:</b>{" "}
                 Waktu kejadian gunakan waktu perkiraan jika tidak pasti. Kronologi yang detail
                 membantu penilaian risiko rabies secara objektif.
@@ -1422,7 +1422,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                     onChange={(e) => updateField("tanggalBerkunjungFaskes", e.target.value)}
                     className="w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2.5 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                   />
-                  <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">
+                  <p className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500">
                     Tanggal korban pertama kali datang berobat ke faskes.
                   </p>
                 </div>
@@ -1497,7 +1497,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       className="mt-1 w-full rounded-[10px] md:rounded-lg border border-slate-300 md:border-slate-200 bg-white px-3 md:px-3.5 py-3 md:py-2 text-[16px] md:text-sm text-slate-900 md:text-slate-800 min-h-[48px] md:min-h-0 outline-none transition focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                     />
                   )}
-                  <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500">
+                  <p className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500">
                     Puskesmas, RS, atau Klinik tempat korban berobat (sinkron dengan Sumber
                     Laporan).
                   </p>
@@ -1574,7 +1574,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
           <div className="space-y-4">
             <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 flex gap-3 items-start">
               <Syringe size={18} className="text-blue-700 shrink-0 mt-0.5" />
-              <p className="text-[13px] md:text-xs text-slate-800 leading-relaxed">
+              <p className="text-[14px] md:text-xs text-slate-800 leading-relaxed">
                 Catat tindakan pertolongan pertama, <b>VAR dosis 1</b> (hari ke-0), dan{" "}
                 <b>SAR</b> (Serum Anti Rabies) sesuai kondisi korban.
               </p>
@@ -1598,7 +1598,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
         return (
           <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-              <p className="text-[13px] md:text-xs text-slate-700 leading-relaxed">
+              <p className="text-[14px] md:text-xs text-slate-700 leading-relaxed">
                 Gunakan isian di bawah untuk mencatat penanganan serta pemantauan pada
                 masyarakat sekitar atau orang lain yang berada di sekitar lokasi paparan.
               </p>
@@ -1627,15 +1627,15 @@ export const FormSteps: React.FC<FormStepsProps> = ({
             {isAdminMode && (
               <div className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50/90 to-teal-50/70 p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-900">
+                  <div className="flex items-center gap-2 text-[14px] md:text-xs font-bold uppercase tracking-wider text-emerald-900">
                     <Database size={15} className="text-emerald-600 shrink-0" />
                     Target Spreadsheet Google Sheets (Surveilans PE GHPR)
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  <span className="px-2.5 py-0.5 rounded-full text-[13px] md:text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                     Siap Rekam Baris Baru
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-3 flex-wrap pt-1 text-xs">
+                <div className="flex items-center justify-between gap-3 flex-wrap pt-1 text-[14px] md:text-xs">
                   <div className="text-slate-700 min-w-0 max-w-full">
                     ID Dokumen:{" "}
                     <b className="font-mono bg-white px-2 py-0.5 rounded border border-emerald-200 text-emerald-800 break-all inline-block max-w-full">
@@ -1647,7 +1647,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       href="https://docs.google.com/spreadsheets/d/1jRDFTZWEFTlNSVSP73LI_JGRrRlWyWsXeKrgEiAsBrg/edit"
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 min-h-[48px] md:min-h-0 px-3.5 md:px-3 py-2 md:py-1.5 rounded-[10px] md:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition"
+                      className="inline-flex items-center gap-1.5 min-h-[48px] md:min-h-0 px-3.5 md:px-3 py-2 md:py-1.5 rounded-[10px] md:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[15px] md:text-xs shadow-xs transition"
                     >
                       <FileSpreadsheet size={14} /> Buka Google Sheets <ExternalLink size={12} />
                     </a>
@@ -1697,12 +1697,12 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                     <Camera size={16} className="text-blue-700 shrink-0" /> Foto Dokumentasi
                     (Opsional / Tidak Wajib)
                   </h4>
-                  <p className="text-[13px] md:text-[11px] text-slate-600 md:text-slate-500 mt-0.5">
+                  <p className="text-[14px] md:text-[11px] text-slate-600 md:text-slate-500 mt-0.5">
                     Lampirkan foto lokasi kejadian, hewan penular rabies, atau luka gigitan jika
                     ada.
                   </p>
                 </div>
-                <span className="text-[11px] md:text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 md:text-slate-600 border border-slate-200">
+                <span className="text-[13px] md:text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 md:text-slate-600 border border-slate-200">
                   Tidak Wajib
                 </span>
               </div>
@@ -1718,11 +1718,11 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                     <button
                       type="button"
                       onClick={() => updateField("fotoDokumentasi", "")}
-                      className="inline-flex items-center gap-1.5 min-h-[48px] md:min-h-0 px-4 md:px-3 py-2 md:py-1.5 rounded-[10px] md:rounded-md bg-rose-50 border border-rose-200 text-rose-700 md:text-rose-600 text-sm md:text-xs font-bold hover:bg-rose-100 transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[48px] md:min-h-0 px-4 md:px-3 py-2 md:py-1.5 rounded-[10px] md:rounded-md bg-rose-50 border border-rose-200 text-rose-700 md:text-rose-600 text-[15px] md:text-xs font-bold hover:bg-rose-100 transition cursor-pointer"
                     >
                       <Trash2 size={15} /> Hapus Foto
                     </button>
-                    <span className="text-[12px] md:text-[11px] text-emerald-700 md:text-emerald-600 font-medium">
+                    <span className="text-[14px] md:text-[11px] text-emerald-700 md:text-emerald-600 font-medium">
                       ✓ Foto terlampir
                     </span>
                   </div>
@@ -1749,11 +1749,11 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   />
                   <label
                     htmlFor="foto-dokumentasi-input"
-                    className="inline-flex items-center justify-center gap-2 min-h-[48px] md:min-h-0 w-full md:w-auto px-4 py-2.5 md:py-2 rounded-[10px] md:rounded-lg bg-white border border-slate-300 text-slate-900 md:text-slate-700 hover:bg-slate-50 text-sm md:text-xs font-bold shadow-sm cursor-pointer transition"
+                    className="inline-flex items-center justify-center gap-2 min-h-[48px] md:min-h-0 w-full md:w-auto px-4 py-2.5 md:py-2 rounded-[10px] md:rounded-lg bg-white border border-slate-300 text-slate-900 md:text-slate-700 hover:bg-slate-50 text-[15px] md:text-xs font-bold shadow-sm cursor-pointer transition"
                   >
                     <Upload size={16} className="text-blue-700" /> Pilih / Ambil Foto Dokumentasi
                   </label>
-                  <p className="text-[12px] md:text-[10.5px] text-slate-600 md:text-slate-400 mt-2">
+                  <p className="text-[14px] md:text-[10.5px] text-slate-600 md:text-slate-400 mt-2">
                     Format gambar PNG, JPG, JPEG (Opsional, tidak wajib diisi)
                   </p>
                 </div>
@@ -1807,8 +1807,8 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                   Jawab Form
                 </h4>
                 {activeUser && (
-                  <span className="text-[11px] font-medium text-emerald-300 bg-emerald-950/60 border border-emerald-800/40 px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 self-start md:self-auto">
-                    <UserCheck size={12} className="text-emerald-400 shrink-0" /> Petugas Aktif:{" "}
+                  <span className="text-[13px] md:text-[11px] font-medium text-emerald-300 bg-emerald-950/60 border border-emerald-800/40 px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 self-start md:self-auto">
+                    <UserCheck size={13} className="text-emerald-400 shrink-0 md:w-3 md:h-3" /> Petugas Aktif:{" "}
                     {activeUser.nama}
                   </span>
                 )}
@@ -1816,11 +1816,11 @@ export const FormSteps: React.FC<FormStepsProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5 mb-5">
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <label className="text-[14px] md:text-[11px] font-bold uppercase tracking-wider text-slate-200 md:text-slate-400 flex items-center gap-1">
+                    <label className="text-[15px] md:text-[11px] font-bold uppercase tracking-wider text-slate-200 md:text-slate-400 flex items-center gap-1">
                       <span>Nama Pelaksana</span>
                     </label>
-                    <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded border border-emerald-400/20 flex items-center gap-1">
-                      <Lock size={10} /> Terkunci (Paten)
+                    <span className="text-[13px] md:text-[10px] font-semibold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded border border-emerald-400/20 flex items-center gap-1">
+                      <Lock size={11} /> Terkunci (Paten)
                     </span>
                   </div>
                   <div className="relative">
@@ -1833,18 +1833,18 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       <Lock size={14} />
                     </div>
                   </div>
-                  <p className="text-[12px] md:text-[10.5px] text-slate-300 md:text-slate-400">
+                  <p className="text-[14px] md:text-[10.5px] text-slate-300 md:text-slate-400">
                     Penanggung Jawab Form: {DEFAULT_PELAKSANA_NAMA}
                   </p>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <label className="text-[14px] md:text-[11px] font-bold uppercase tracking-wider text-slate-200 md:text-slate-400 flex items-center gap-1">
+                    <label className="text-[15px] md:text-[11px] font-bold uppercase tracking-wider text-slate-200 md:text-slate-400 flex items-center gap-1">
                       <span>NIP / NIK Pelaksana</span>
                     </label>
-                    <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded border border-emerald-400/20 flex items-center gap-1">
-                      <Lock size={10} /> Terverifikasi
+                    <span className="text-[13px] md:text-[10px] font-semibold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded border border-emerald-400/20 flex items-center gap-1">
+                      <Lock size={11} /> Terverifikasi
                     </span>
                   </div>
                   <div className="relative">
@@ -1857,7 +1857,7 @@ export const FormSteps: React.FC<FormStepsProps> = ({
                       <Lock size={14} />
                     </div>
                   </div>
-                  <p className="text-[12px] md:text-[10.5px] text-slate-300 md:text-slate-400">
+                  <p className="text-[14px] md:text-[10.5px] text-slate-300 md:text-slate-400">
                     NIP Resmi: {DEFAULT_PELAKSANA_NIP}
                   </p>
                 </div>

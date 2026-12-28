@@ -1037,15 +1037,15 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                   <span className="sm:hidden">Update Pemantauan</span>
                   <span className="hidden sm:inline">Update Pemantauan Pasien GHPR</span>
                 </h3>
-                <span className="text-[11px] sm:text-[10px] uppercase font-bold tracking-wider bg-blue-500/40 text-blue-100 border border-blue-400/30 px-2 py-0.5 rounded shrink-0">
+                <span className="text-[13px] sm:text-[10px] uppercase font-bold tracking-wider bg-blue-500/40 text-blue-100 border border-blue-400/30 px-2 py-0.5 rounded shrink-0">
                   Kel. {patient.kelurahan}
                 </span>
               </div>
               {/* Baris 2 */}
-              <p className="text-[12px] sm:text-xs text-blue-100 sm:text-blue-200 leading-snug mt-0.5 break-words">
+              <p className="text-[14px] sm:text-xs text-blue-100 sm:text-blue-200 leading-snug mt-0.5 break-words">
                 {patientIdentitySummary}
                 {" • "}
-                <span className="font-mono text-[11px] sm:text-xs">{patient.id_kasus}</span>
+                <span className="font-mono text-[13.5px] sm:text-xs">{patient.id_kasus}</span>
               </p>
             </div>
           </div>
@@ -1090,43 +1090,43 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
               aria-expanded={showPatientDetail}
               className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-left transition active:bg-slate-100 flex items-start justify-between gap-2 cursor-pointer"
             >
-              <span className="text-[13px] font-medium text-slate-700 leading-snug break-words min-w-0 flex-1">
+              <span className="text-[14px] font-medium text-slate-700 leading-snug break-words min-w-0 flex-1">
                 {mobileSummaryParts}
               </span>
-              <span className="inline-flex items-center gap-0.5 text-[12px] font-bold text-blue-700 shrink-0 pt-0.5 whitespace-nowrap">
+              <span className="inline-flex items-center gap-0.5 text-[14px] font-bold text-blue-700 shrink-0 pt-0.5 whitespace-nowrap">
                 {showPatientDetail ? "Tutup detail" : "Lihat detail"}
                 <ChevronDown
-                  size={15}
+                  size={16}
                   className={`transition-transform ${showPatientDetail ? "rotate-180" : ""}`}
                 />
               </span>
             </button>
 
             {showPatientDetail && (
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-3 text-[13px] animate-in fade-in">
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-3 text-[15px] leading-[1.45] animate-in fade-in">
                 <div>
-                  <span className="text-slate-500 block font-bold text-[11px] uppercase tracking-wide">Korban & Domisili</span>
+                  <span className="text-slate-600 block font-bold text-[13px] uppercase tracking-wide">Korban & Domisili</span>
                   <span className="font-bold text-slate-900 break-words">
                     {patient.namaKorban}{cleanGenderLabel ? ` (${cleanGenderLabel})` : ""}{cleanAgeLabel ? ` • ${cleanAgeLabel}` : ""}
                   </span>
                   <p className="text-slate-700 break-words">{patient.alamatKorban || "-"}</p>
-                  <p className="text-slate-600 text-[12px] break-words">
+                  <p className="text-slate-600 text-[14px] break-words">
                     Domisili: Kel. {patient.kelurahanDomisili || patient.kelurahan || "-"}, Kec. {patient.kecamatanDomisili || patient.kecamatan || "-"}
                   </p>
                   {patient.alamatKejadian && (
-                    <p className="text-amber-700 text-[12px] break-words mt-0.5 font-medium">
+                    <p className="text-amber-700 text-[14px] break-words mt-0.5 font-medium">
                       TKP: {patient.alamatKejadian} (Kel. {patient.kelurahanKejadian || patient.kelurahan || "-"})
                     </p>
                   )}
                   {patient.tanggalBerkunjungFaskes && (
-                    <p className="text-blue-700 text-[12px] break-words mt-0.5 font-medium">
+                    <p className="text-blue-700 text-[14px] break-words mt-0.5 font-medium">
                       Kunjungan Faskes: {formatIndoDateSafe(patient.tanggalBerkunjungFaskes)} ({patient.namaFaskes || "Puskesmas"})
                     </p>
                   )}
                 </div>
 
                 <div className="border-t border-slate-200 pt-2.5">
-                  <span className="text-slate-500 block font-bold text-[11px] uppercase tracking-wide">Hewan Penular (HPR)</span>
+                  <span className="text-slate-600 block font-bold text-[13px] uppercase tracking-wide">Hewan Penular (HPR)</span>
                   <span className="font-bold text-slate-900 break-words">
                     {patient.spesiesHPR || "-"}{patient.rasHewan ? ` (${patient.rasHewan})` : ""}
                   </span>
@@ -1134,10 +1134,10 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                 </div>
 
                 <div className="border-t border-slate-200 pt-2.5">
-                  <span className="text-slate-500 block font-bold text-[11px] uppercase tracking-wide">Masa Observasi 14 Hari</span>
+                  <span className="text-slate-600 block font-bold text-[13px] uppercase tracking-wide">Masa Observasi 14 Hari</span>
                   {correctionInfo.isIncidentDateMissing ? (
                     <span className="font-bold text-amber-700 inline-flex items-center gap-1 mt-0.5">
-                      <AlertTriangle size={13} className="shrink-0" />
+                      <AlertTriangle size={14} className="shrink-0" />
                       Tanggal kejadian belum diisi
                     </span>
                   ) : (
@@ -1149,7 +1149,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                         Kejadian: {formatShortIndoDate(correctionInfo.incidentYmd)} • Selesai: {formatShortIndoDate(correctionInfo.completionYmd)}
                       </p>
                       {correctionInfo.isCompleted && correctionInfo.effectiveDeadlineYmd && (
-                        <p className={`text-[12px] font-semibold mt-0.5 break-words ${correctionInfo.isExpired ? "text-slate-500" : "text-amber-700"}`}>
+                        <p className={`text-[14px] font-semibold mt-0.5 break-words ${correctionInfo.isExpired ? "text-slate-600" : "text-amber-700"}`}>
                           Koreksi s.d. {formatShortIndoDate(correctionInfo.effectiveDeadlineYmd)} (23.59 WIB)
                         </p>
                       )}
@@ -1166,16 +1166,16 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                 onOpenFullFormEdit(patient);
                 onClose();
               }}
-              className={`inline-flex items-center gap-1.5 text-[13px] font-semibold px-3 py-1.5 rounded-lg border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 min-h-[44px] text-[14px] font-semibold px-3.5 py-2 rounded-lg border transition cursor-pointer ${
                 correctionInfo.canEdit
                   ? "text-blue-800 bg-blue-50/80 hover:bg-blue-100 border-blue-200"
-                  : "text-slate-500 bg-slate-100 hover:bg-slate-200 border-slate-200"
+                  : "text-slate-600 bg-slate-100 hover:bg-slate-200 border-slate-200"
               }`}
             >
               {correctionInfo.canEdit ? (
-                <Edit3 size={14} className="shrink-0" />
+                <Edit3 size={15} className="shrink-0" />
               ) : (
-                <Lock size={14} className="shrink-0" />
+                <Lock size={15} className="shrink-0" />
               )}
               <span>Edit Form Lengkap PE GHPR</span>
             </button>
@@ -1235,8 +1235,8 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
 
           {/* 1. Status Utama Pemantauan */}
           <div className="space-y-4">
-            <h4 className="text-[13px] sm:text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-200 pb-1.5 sm:pb-2">
-              <Activity size={15} className="text-blue-600 shrink-0" />
+            <h4 className="text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 uppercase tracking-wide sm:tracking-wider flex items-center gap-1.5 border-b border-slate-200 pb-1.5 sm:pb-2">
+              <Activity size={16} className="text-blue-600 shrink-0 sm:w-[15px] sm:h-[15px]" />
               1. Status Pemantauan & Perkembangan
             </h4>
 
@@ -1245,7 +1245,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
               <div>
                 <label
                   htmlFor="select-status-pemantauan"
-                  className="block text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1.5 sm:mb-1.5"
+                  className="block text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1.5 sm:mb-1.5"
                 >
                   <span>Status Pemantauan Korban</span>
                   <span className="text-rose-500 font-bold ml-1 text-sm leading-none" title="Wajib diisi">*</span>
@@ -1264,7 +1264,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                             setValidationErrors((prev) => ({ ...prev, statusPemantauan: "" }));
                           }
                         }}
-                        className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border-2 text-[14px] font-semibold text-left leading-snug transition cursor-pointer flex items-center justify-between gap-2 ${
+                        className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border-2 text-[15px] font-semibold text-left leading-snug transition cursor-pointer flex items-center justify-between gap-2 ${
                           selected
                             ? opt.activeClass
                             : "bg-white text-slate-800 border-slate-300 active:bg-slate-50"
@@ -1297,8 +1297,8 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                   <option value="Meninggal Dunia (Kasus Rabies)">Meninggal Dunia (Kasus Rabies)</option>
                 </select>
                 {validationErrors.statusPemantauan && (
-                  <span className="text-[12px] sm:text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-1">
-                    <AlertTriangle size={13} className="shrink-0" /> {validationErrors.statusPemantauan}
+                  <span className="text-[14px] sm:text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-1">
+                    <AlertTriangle size={14} className="shrink-0" /> {validationErrors.statusPemantauan}
                   </span>
                 )}
               </div>
@@ -1307,7 +1307,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
               <div>
                 <label
                   htmlFor="select-status-hewan"
-                  className="block text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1.5"
+                  className="block text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1.5"
                 >
                   <span>Status Hewan HPR (Observasi 14 Hari)</span>
                   <span className="text-rose-500 font-bold ml-1 text-sm leading-none" title="Wajib diisi">*</span>
@@ -1326,7 +1326,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                             setValidationErrors((prev) => ({ ...prev, statusHewan: "" }));
                           }
                         }}
-                        className={`min-h-[48px] px-3.5 py-2.5 rounded-xl border-2 text-[14px] font-semibold leading-snug transition cursor-pointer inline-flex items-center gap-1.5 ${
+                        className={`min-h-[48px] px-3.5 py-2.5 rounded-xl border-2 text-[15px] font-semibold leading-snug transition cursor-pointer inline-flex items-center gap-1.5 ${
                           selected
                             ? opt.activeClass
                             : "bg-white text-slate-800 border-slate-300 active:bg-slate-50"
@@ -1359,8 +1359,8 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                   <option value="Hewan Dieliminasi">Hewan Dieliminasi</option>
                 </select>
                 {validationErrors.statusHewan && (
-                  <span className="text-[12px] sm:text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-1">
-                    <AlertTriangle size={13} className="shrink-0" /> {validationErrors.statusHewan}
+                  <span className="text-[14px] sm:text-[11px] text-rose-600 font-semibold flex items-center gap-1 mt-1">
+                    <AlertTriangle size={14} className="shrink-0" /> {validationErrors.statusHewan}
                   </span>
                 )}
               </div>
@@ -1368,7 +1368,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
 
             {/* Slider / Input Hari Observasi */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2 flex-wrap text-[14px] sm:text-xs">
+              <div className="flex items-center justify-between gap-2 flex-wrap text-[15px] sm:text-xs">
                 <span className="font-bold text-slate-800 sm:text-slate-700">Kemajuan Observasi Hari Ke:</span>
                 <span className="font-mono font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200">
                   Hari Ke-{hariObservasi} / 14
@@ -1384,7 +1384,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                   className="w-full h-3 sm:h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                 />
               </div>
-              <div className="flex justify-between gap-2 text-[12px] sm:text-[10px] text-slate-500 sm:text-slate-400 font-semibold px-0.5 leading-tight">
+              <div className="flex justify-between gap-2 text-[13.5px] sm:text-[10px] text-slate-600 sm:text-slate-400 font-semibold px-0.5 leading-tight">
                 <span>Hari 1</span>
                 <span className="text-center">Hari 7 (VAR)</span>
                 <span className="text-right">Hari 14 (Tuntas)</span>
@@ -1395,7 +1395,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Kondisi Umum Korban */}
               <div>
-                <label className="block text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
+                <label className="block text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
                   <span>Kondisi Umum Korban Saat Ini</span>
                   <span className="text-rose-500 font-bold ml-1 text-sm leading-none" title="Wajib diisi">*</span>
                 </label>
@@ -1439,7 +1439,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
               <div>
                 <label
                   htmlFor="select-kondisi-luka-modal"
-                  className="block text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1"
+                  className="block text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1"
                 >
                   <span>Kondisi Luka Korban Saat Ini</span>
                   <span className="text-rose-500 font-bold ml-1 text-sm leading-none" title="Wajib diisi">*</span>
@@ -1483,7 +1483,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                               setValidationErrors((prev) => ({ ...prev, kondisiLuka: "" }));
                             }
                           }}
-                          className={`min-h-[48px] sm:min-h-0 text-[14px] sm:text-xs px-3.5 py-2.5 sm:px-2 sm:py-0.5 rounded-xl sm:rounded-md border-2 sm:border font-bold transition cursor-pointer text-left sm:text-center flex items-center justify-between gap-2 ${
+                          className={`min-h-[48px] sm:min-h-0 text-[15px] sm:text-xs px-3.5 py-2.5 sm:px-2 sm:py-0.5 rounded-xl sm:rounded-md border-2 sm:border font-bold transition cursor-pointer text-left sm:text-center flex items-center justify-between gap-2 ${
                             selected
                               ? "bg-blue-600 text-white border-blue-600 shadow-xs"
                               : validationErrors.kondisiLuka
@@ -1493,7 +1493,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                         >
                           <span className="leading-snug break-words">
                             <span>{opt.val}</span>
-                            <span className={`sm:hidden block text-[12px] font-medium ${selected ? "text-blue-100" : "text-slate-500"}`}>
+                            <span className={`sm:hidden block text-[14px] font-medium ${selected ? "text-blue-100" : "text-slate-600"}`}>
                               {opt.desc}
                             </span>
                           </span>
@@ -1503,8 +1503,8 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                     })}
                   </div>
                   {validationErrors.kondisiLuka && (
-                    <span className="text-[12px] sm:text-[11px] text-rose-600 font-semibold flex items-center gap-1">
-                      <AlertTriangle size={13} className="shrink-0" /> {validationErrors.kondisiLuka}
+                    <span className="text-[14px] sm:text-[11px] text-rose-600 font-semibold flex items-center gap-1">
+                      <AlertTriangle size={14} className="shrink-0" /> {validationErrors.kondisiLuka}
                     </span>
                   )}
                 </div>
@@ -1515,7 +1515,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Lokasi Luka */}
               <div>
-                <label className="block text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
+                <label className="block text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
                   <span>Lokasi Luka Gigitan / Cakaran</span>
                 </label>
                 <div className="space-y-2 sm:space-y-1.5">
@@ -1548,7 +1548,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
 
               {/* Catatan Kondisi Hewan */}
               <div>
-                <label className="block text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
+                <label className="block text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
                   <span>Catatan Kondisi Hewan</span>
                   <span className="text-rose-500 font-bold ml-1 text-sm leading-none" title="Wajib diisi">*</span>
                 </label>
@@ -1568,8 +1568,8 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                     }`}
                   />
                   {validationErrors.kondisiHewanText && (
-                    <span className="text-[12px] sm:text-[11px] text-rose-600 font-semibold flex items-center gap-1">
-                      <AlertTriangle size={13} className="shrink-0" /> {validationErrors.kondisiHewanText}
+                    <span className="text-[14px] sm:text-[11px] text-rose-600 font-semibold flex items-center gap-1">
+                      <AlertTriangle size={14} className="shrink-0" /> {validationErrors.kondisiHewanText}
                     </span>
                   )}
                   {/* Quick Select Chips Hewan */}
@@ -1609,7 +1609,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Pertolongan Pertama */}
               <div>
-                <label className="block text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
+                <label className="block text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
                   <span>Pertolongan Pertama yang Diberikan</span>
                 </label>
                 <div className="space-y-2 sm:space-y-1.5">
@@ -1648,7 +1648,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
 
               {/* Tindakan Medis Korban */}
               <div>
-                <label className="block text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
+                <label className="block text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
                   <span>Tindakan Medis terhadap Kasus</span>
                 </label>
                 <div className="space-y-2 sm:space-y-1.5">
@@ -1689,13 +1689,13 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
             <div className="rounded-xl border border-blue-200/80 bg-blue-50/50 p-3.5 sm:p-4">
               <div className="flex items-center gap-2 mb-3">
                 <Building2 size={16} className="text-blue-600 shrink-0" />
-                <span className="text-[13px] sm:text-xs font-bold text-blue-950 uppercase tracking-wide leading-snug">
+                <span className="text-[15px] sm:text-xs font-bold text-blue-950 uppercase tracking-wide leading-snug">
                   Kunjungan Fasilitas Kesehatan (Faskes)
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1 flex items-center gap-1.5">
+                  <label className="text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1 flex items-center gap-1.5">
                     <Calendar size={14} className="text-blue-600 shrink-0" />
                     <span>Tanggal Berkunjung ke Faskes</span>
                   </label>
@@ -1705,7 +1705,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                     onChange={(e) => setTanggalBerkunjungFaskes(e.target.value)}
                     className="w-full min-h-[52px] sm:min-h-0 rounded-xl border border-slate-300 bg-white px-3.5 py-3 sm:py-2 text-[16px] sm:text-sm font-semibold text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
-                  <span className="text-[12px] sm:text-[10px] text-slate-600 sm:text-slate-500 block mt-1">
+                  <span className="text-[14px] sm:text-[10px] text-slate-600 sm:text-slate-500 block mt-1">
                     {tanggalBerkunjungFaskes
                       ? `Terpilih: ${formatIndoDateSafe(tanggalBerkunjungFaskes)}`
                       : "Tanggal pertama kali korban berobat ke faskes."}
@@ -1713,7 +1713,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1 flex items-center gap-1.5">
+                  <label className="text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1 flex items-center gap-1.5">
                     <Building2 size={14} className="text-blue-600 shrink-0" />
                     <span>Nama Fasilitas Kesehatan (Faskes)</span>
                   </label>
@@ -1736,14 +1736,14 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                     <option value="RS Aminah Blitar" />
                     <option value="Klinik Pratama" />
                   </datalist>
-                  <span className="text-[12px] sm:text-[10px] text-slate-600 sm:text-slate-500 block mt-1">
+                  <span className="text-[14px] sm:text-[10px] text-slate-600 sm:text-slate-500 block mt-1">
                     Puskesmas, RS, atau Klinik tempat pemeriksaan.
                   </span>
                   {Boolean(sumberLaporan && !namaFaskes) && (
                     <button
                       type="button"
                       onClick={() => setNamaFaskes(sumberLaporan)}
-                      className="mt-1.5 min-h-[44px] sm:min-h-0 text-[13px] sm:text-xs text-blue-700 hover:text-blue-800 font-semibold underline flex items-center gap-1 cursor-pointer text-left"
+                      className="mt-1.5 min-h-[44px] sm:min-h-0 text-[14px] sm:text-xs text-blue-700 hover:text-blue-800 font-semibold underline flex items-center gap-1 cursor-pointer text-left"
                     >
                       Samakan dengan Sumber Laporan ({sumberLaporan})
                     </button>
@@ -1754,7 +1754,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
 
             {/* Rekomendasi & Tindak Lanjut */}
             <div>
-              <label className="block text-[14px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
+              <label className="block text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 mb-1">
                 <span>Rekomendasi & Rencana Tindak Lanjut</span>
               </label>
               <div className="space-y-2 sm:space-y-1.5">
@@ -1795,11 +1795,11 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
           <div className="space-y-4 sm:space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-2 border-b border-slate-200 pb-2">
               <div>
-                <h4 className="text-[13px] sm:text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                  <Syringe size={15} className="text-emerald-600 shrink-0" />
+                <h4 className="text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 uppercase tracking-wide sm:tracking-wider flex items-center gap-1.5">
+                  <Syringe size={16} className="text-emerald-600 shrink-0 sm:w-[15px] sm:h-[15px]" />
                   2. Jadwal & Pemberian Vaksin Anti Rabies (VAR)
                 </h4>
-                <p className="text-[12px] sm:text-[11px] text-slate-500 mt-0.5 leading-snug">
+                <p className="text-[14px] sm:text-[11px] text-slate-600 sm:text-slate-500 mt-0.5 leading-snug">
                   Regimen standar VAR: <b>Dosis 0</b> (Hari ke-0), <b>Dosis 7</b> (Hari ke-7), dan <b>Dosis 21</b> (Hari ke-21).
                 </p>
               </div>
@@ -1848,10 +1848,10 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                         {dose.title}
                       </span>
                       <span
-                        className={`text-[11px] sm:text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+                        className={`text-[13px] sm:text-[10px] font-bold px-2.5 py-0.5 sm:px-2 rounded shrink-0 ${
                           dose.isOptional
-                            ? "text-slate-600 bg-slate-200/70"
-                            : "text-emerald-700 bg-emerald-50 border border-emerald-200"
+                            ? "text-slate-700 sm:text-slate-600 bg-slate-200/70"
+                            : "text-emerald-800 sm:text-emerald-700 bg-emerald-50 border border-emerald-200"
                         }`}
                       >
                         {dose.badge}
@@ -1860,7 +1860,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-2">
                       <div>
-                        <label className="text-[14px] sm:text-[10px] text-slate-800 sm:text-slate-500 font-bold sm:font-semibold block mb-1 sm:mb-0.5">
+                        <label className="text-[15px] sm:text-[10px] text-slate-800 sm:text-slate-500 font-bold sm:font-semibold block mb-1 sm:mb-0.5">
                           Tanggal
                         </label>
                         <input
@@ -1870,14 +1870,14 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                           className="w-full min-h-[52px] sm:min-h-0 rounded-xl sm:rounded-lg border border-slate-300 sm:border-slate-200 bg-white px-3.5 py-3 sm:p-1.5 text-[16px] sm:text-xs text-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                         />
                         {doseData?.tanggal && (
-                          <span className="text-[12px] sm:hidden text-emerald-700 font-medium block mt-1">
+                          <span className="text-[14px] sm:hidden text-emerald-700 font-medium block mt-1">
                             {formatIndoDateSafe(doseData.tanggal)}
                           </span>
                         )}
                       </div>
 
                       <div>
-                        <label className="text-[14px] sm:text-[10px] text-slate-800 sm:text-slate-500 font-bold sm:font-semibold block mb-1 sm:mb-0.5">
+                        <label className="text-[15px] sm:text-[10px] text-slate-800 sm:text-slate-500 font-bold sm:font-semibold block mb-1 sm:mb-0.5">
                           Status
                         </label>
                         {/* Chip pilihan besar di HP */}
@@ -1889,7 +1889,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                                 key={opt.value}
                                 type="button"
                                 onClick={() => handleUpdateVarDose(dose.key, "status", opt.value)}
-                                className={`min-h-[48px] px-3 py-2 rounded-xl border-2 text-[13px] font-semibold transition cursor-pointer ${
+                                className={`min-h-[48px] px-3 py-2 rounded-xl border-2 text-[14px] font-semibold transition cursor-pointer ${
                                   selected
                                     ? opt.activeClass
                                     : "bg-white text-slate-700 border-slate-300"
@@ -1927,7 +1927,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
 
                     <div className="space-y-3 sm:space-y-2">
                       <div>
-                        <label className="text-[14px] sm:text-[10px] text-slate-800 sm:text-slate-500 font-bold sm:font-semibold block mb-1 sm:mb-0.5">
+                        <label className="text-[15px] sm:text-[10px] text-slate-800 sm:text-slate-500 font-bold sm:font-semibold block mb-1 sm:mb-0.5">
                           Lokasi Faskes
                         </label>
                         <input
@@ -1940,7 +1940,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                       </div>
 
                       <div>
-                        <label className="text-[14px] sm:text-[10px] text-slate-800 sm:text-slate-500 font-bold sm:font-semibold block mb-1 sm:mb-0.5">
+                        <label className="text-[15px] sm:text-[10px] text-slate-800 sm:text-slate-500 font-bold sm:font-semibold block mb-1 sm:mb-0.5">
                           Keterangan
                         </label>
                         <input
@@ -1961,10 +1961,10 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
           {/* 3. Riwayat & Tambah Catatan Pemantauan Harian */}
           <div className="space-y-4 sm:space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2">
-              <h4 className="text-[13px] sm:text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5 flex-wrap">
-                <History size={15} className="text-indigo-600 shrink-0" />
+              <h4 className="text-[15px] sm:text-xs font-bold text-slate-800 sm:text-slate-700 uppercase tracking-wide sm:tracking-wider flex items-center gap-1.5 flex-wrap">
+                <History size={16} className="text-indigo-600 shrink-0 sm:w-[15px] sm:h-[15px]" />
                 <span>3. Log Catatan Perkembangan Harian</span>
-                <span className="text-[11px] sm:text-[10px] bg-slate-100 text-slate-600 font-bold px-2 py-0.5 rounded-full">
+                <span className="text-[13px] sm:text-[10px] bg-slate-100 text-slate-700 sm:text-slate-600 font-bold px-2.5 py-0.5 sm:px-2 rounded-full">
                   {logsList.length} Catatan
                 </span>
               </h4>
@@ -1997,7 +1997,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                       <span className="text-[15px] sm:text-sm font-bold text-blue-900 block leading-snug break-words">
                         {editingLogId ? `Edit Catatan Perkembangan (Hari ke-${logHariKe})` : "Input Catatan Perkembangan Baru"}
                       </span>
-                      <p className="text-[12px] sm:text-[10px] font-normal text-blue-700 break-words">
+                      <p className="text-[14px] sm:text-[10px] font-normal text-blue-800 sm:text-blue-700 break-words">
                         {editingLogId ? "Perbarui informasi observasi log ini" : `Petugas: ${currentUser.nama}`}
                       </p>
                     </div>
@@ -2019,11 +2019,11 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-3">
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <label className="text-[14px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block">Tanggal Pemantauan</label>
+                      <label className="text-[15px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block">Tanggal Pemantauan</label>
                       <button
                         type="button"
                         onClick={() => setLogTanggal(new Date().toISOString().slice(0, 10))}
-                        className="text-[13px] sm:text-[10px] text-blue-700 hover:text-blue-900 font-bold sm:font-semibold cursor-pointer underline decoration-dotted"
+                        className="text-[14px] sm:text-[10px] text-blue-700 hover:text-blue-900 font-bold sm:font-semibold cursor-pointer underline decoration-dotted"
                       >
                         Hari Ini
                       </button>
@@ -2035,19 +2035,19 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                       className="w-full min-h-[52px] sm:min-h-0 rounded-xl border border-slate-300 bg-white px-3.5 py-3 sm:p-2 text-[16px] sm:text-xs font-medium focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-2xs"
                     />
                     {logTanggal && (
-                      <span className="text-[12px] sm:hidden text-blue-700 font-medium block mt-1">
+                      <span className="text-[14px] sm:hidden text-blue-700 font-medium block mt-1">
                         {formatIndoDateSafe(logTanggal)}
                       </span>
                     )}
                   </div>
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <label className="text-[14px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block">Observasi Hari Ke (1-14)</label>
+                      <label className="text-[15px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block">Observasi Hari Ke (1-14)</label>
                       {hariObservasi > 0 && (
                         <button
                           type="button"
                           onClick={() => setLogHariKe(String(hariObservasi))}
-                          className="text-[13px] sm:text-[10px] text-blue-700 hover:text-blue-900 font-bold sm:font-semibold cursor-pointer underline decoration-dotted"
+                          className="text-[14px] sm:text-[10px] text-blue-700 hover:text-blue-900 font-bold sm:font-semibold cursor-pointer underline decoration-dotted"
                         >
                           Hari ke-{hariObservasi}
                         </button>
@@ -2064,7 +2064,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="text-[14px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Suhu Tubuh Korban (°C)</label>
+                    <label className="text-[15px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Suhu Tubuh Korban (°C)</label>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -2078,7 +2078,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-3">
                   <div>
-                    <label className="text-[14px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Kondisi Umum Korban</label>
+                    <label className="text-[15px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Kondisi Umum Korban</label>
                     <input
                       type="text"
                       value={logKondisiKorban}
@@ -2100,7 +2100,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                     </div>
                   </div>
                   <div>
-                    <label className="text-[14px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Status & Perkembangan Luka</label>
+                    <label className="text-[15px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Status & Perkembangan Luka</label>
                     <input
                       type="text"
                       value={logStatusLuka}
@@ -2122,7 +2122,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                     </div>
                   </div>
                   <div>
-                    <label className="text-[14px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Kondisi Hewan (HPR)</label>
+                    <label className="text-[15px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Kondisi Hewan (HPR)</label>
                     <input
                       type="text"
                       value={logKondisiHewan}
@@ -2146,7 +2146,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-[14px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Tindakan / Edukasi yang Diberikan</label>
+                  <label className="text-[15px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Tindakan / Edukasi yang Diberikan</label>
                   <input
                     type="text"
                     value={logTindakan}
@@ -2169,7 +2169,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-[14px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Catatan Khusus Perkembangan Korban / Hewan</label>
+                  <label className="text-[15px] sm:text-[11px] font-bold text-slate-800 sm:text-slate-700 block mb-1">Catatan Khusus Perkembangan Korban / Hewan</label>
                   <textarea
                     rows={3}
                     value={logCatatan}
@@ -2208,11 +2208,11 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
             <div className="space-y-2.5 sm:max-h-56 sm:overflow-y-auto sm:pr-1">
               {logsList.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 text-center">
-                  <p className="text-[13px] sm:text-xs text-slate-500 font-medium">Belum ada riwayat catatan harian yang tersimpan.</p>
+                  <p className="text-[14px] sm:text-xs text-slate-600 sm:text-slate-500 font-medium">Belum ada riwayat catatan harian yang tersimpan.</p>
                   <button
                     type="button"
                     onClick={handleOpenNewLogForm}
-                    className="mt-2 min-h-[44px] sm:min-h-0 text-[14px] sm:text-xs font-bold text-blue-700 hover:text-blue-900 underline cursor-pointer"
+                    className="mt-2 min-h-[44px] sm:min-h-0 text-[15px] sm:text-xs font-bold text-blue-700 hover:text-blue-900 underline cursor-pointer"
                   >
                     + Buat Catatan Pertama Sekarang
                   </button>
@@ -2225,7 +2225,7 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                   return (
                     <div
                       key={targetId}
-                      className={`rounded-xl border p-3.5 sm:p-3 text-[13px] sm:text-xs space-y-2 sm:space-y-1.5 transition ${
+                      className={`rounded-xl border p-3.5 sm:p-3 text-[15px] sm:text-xs leading-[1.45] space-y-2 sm:space-y-1.5 transition ${
                         isCurrentEditing
                           ? "border-blue-400 bg-blue-50/60 ring-2 ring-blue-500/20"
                           : "border-slate-200 bg-white hover:border-slate-300"
@@ -2237,11 +2237,11 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                             Hari ke-{log.hariKe} • {formatIndoDateSafe(log.tanggal)}
                           </span>
                           {log.suhuTubuh && (
-                            <span className="text-[12px] sm:text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
+                            <span className="text-[13.5px] sm:text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
                               {log.suhuTubuh}
                             </span>
                           )}
-                          <span className="text-[11px] sm:text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md break-words">
+                          <span className="text-[13px] sm:text-[10px] text-blue-800 sm:text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md break-words">
                             Petugas: {log.petugasNama || "-"}
                           </span>
                         </div>
@@ -2252,10 +2252,10 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                             type="button"
                             id={`btn-edit-log-${idx}`}
                             onClick={() => handleStartEditLog(log)}
-                            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1 px-3 sm:px-2.5 py-1 text-[13px] sm:text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition cursor-pointer"
+                            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1 px-3 sm:px-2.5 py-1 text-[14px] sm:text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition cursor-pointer"
                             title="Edit catatan observasi ini"
                           >
-                            <Edit3 size={13} className="sm:w-3 sm:h-3 shrink-0" />
+                            <Edit3 size={14} className="sm:w-3 sm:h-3 shrink-0" />
                             <span>Edit</span>
                           </button>
                           <button
@@ -2281,13 +2281,13 @@ export const PatientUpdateModal: React.FC<PatientUpdateModalProps> = ({
                       </div>
 
                       {log.tindakanDilakukan && (
-                        <div className="text-slate-700 sm:text-slate-600 text-[12px] sm:text-[11px] break-words">
+                        <div className="text-slate-700 sm:text-slate-600 text-[14px] sm:text-[11px] break-words">
                           <span className="font-semibold text-slate-800 sm:text-slate-700">Tindakan:</span> {log.tindakanDilakukan}
                         </div>
                       )}
 
                       {log.catatanKhusus && (
-                        <p className="text-slate-700 italic bg-slate-50 border border-slate-100 p-2 rounded-lg text-[12px] sm:text-[11px] break-words">
+                        <p className="text-slate-700 italic bg-slate-50 border border-slate-100 p-2 rounded-lg text-[14px] sm:text-[11px] break-words">
                           "{log.catatanKhusus}"
                         </p>
                       )}

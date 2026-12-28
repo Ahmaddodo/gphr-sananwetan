@@ -24,7 +24,7 @@ export const AccordionProgressBar: React.FC<AccordionProgressBarProps> = ({
       style={{ top: `${stickyTopOffset}px` }}
     >
       <div className="mx-auto max-w-[1200px] px-4 md:px-6 py-2 md:py-2.5">
-        <div className="flex items-center justify-between gap-3 text-[13px] md:text-xs">
+        <div className="flex items-center justify-between gap-3 text-[14px] md:text-xs">
           <span className="font-bold text-slate-900 whitespace-nowrap shrink-0">
             Bagian {displaySection} dari {totalSections}
           </span>
