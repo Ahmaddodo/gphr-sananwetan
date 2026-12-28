@@ -2273,39 +2273,64 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F1F5F9] text-slate-800 font-sans antialiased flex flex-col print:bg-white">
-      {/* Header */}
-      <Header
-        webAppUrl={webAppUrl}
-        defaultUrl={DEFAULT_WEB_APP_URL}
-        showConfig={showConfig}
-        setShowConfig={setShowConfig}
-        setShowJsonModal={setShowJsonModal}
-        setShowPdfModal={setShowPdfModal}
-        setWebAppUrl={setWebAppUrl}
-        lastSavedTime={lastSavedTime}
-        handleResetForm={handleResetForm}
-        onOpenSearchModal={() => setShowSearchModal(true)}
-        editingCaseId={editingCaseId}
-        onCancelEdit={handleCancelEdit}
-        isAdminMode={isAdminMode}
-        setIsAdminMode={setIsAdminMode}
-        currentUser={currentUser}
-        onOpenLogin={() => setShowLoginModal(true)}
-        onLogout={handleLogout}
-        onOpenSettingsTab={(targetSubTab) => {
-          if (targetSubTab) {
-            setAdminSettingsSubTab(targetSubTab);
+      {/* Header + NavigationTabs sticky bersama di HP (<640px, total tinggi <=104px) */}
+      <div className="max-sm:sticky max-sm:top-0 max-sm:z-40 max-sm:shadow-xs max-sm:bg-white sm:contents">
+        {/* Header */}
+        <Header
+          webAppUrl={webAppUrl}
+          defaultUrl={DEFAULT_WEB_APP_URL}
+          showConfig={showConfig}
+          setShowConfig={setShowConfig}
+          setShowJsonModal={setShowJsonModal}
+          setShowPdfModal={setShowPdfModal}
+          setWebAppUrl={setWebAppUrl}
+          lastSavedTime={lastSavedTime}
+          handleResetForm={handleResetForm}
+          onOpenSearchModal={() => setShowSearchModal(true)}
+          editingCaseId={editingCaseId}
+          onCancelEdit={handleCancelEdit}
+          isAdminMode={isAdminMode}
+          setIsAdminMode={setIsAdminMode}
+          currentUser={currentUser}
+          onOpenLogin={() => setShowLoginModal(true)}
+          onLogout={handleLogout}
+          onOpenSettingsTab={(targetSubTab) => {
+            if (targetSubTab) {
+              setAdminSettingsSubTab(targetSubTab);
+            }
+            handleSwitchTab("settings");
+          }}
+          notifications={monitoringNotifications}
+          onSelectNotificationAction={handleSelectNotificationAction}
+          isOnline={isOnline}
+          pendingOfflineCount={pendingOfflineCount}
+          onOpenOfflineSync={() => setShowOfflineModal(true)}
+          isFlexibleMode={isEffectiveFlexibleMode}
+          onToggleFlexibleMode={() => toggleFlexibleMode()}
+        />
+
+        {/* Navigation Tabs: Beranda vs Daftar Pasien Dipantau vs Form Input vs Setting Login */}
+        <NavigationTabs
+          activeTab={activeTab}
+          setActiveTab={handleSwitchTab}
+          activePatientCount={
+            patientsList.filter((p) =>
+              !currentUser || currentUser.isKoordinator
+                ? p.statusPemantauan === "Dalam Pemantauan (Aktif)"
+                : p.kelurahan.toLowerCase() === currentUser.kelurahan.toLowerCase() &&
+                  p.statusPemantauan === "Dalam Pemantauan (Aktif)"
+            ).length
           }
-          handleSwitchTab("settings");
-        }}
-        notifications={monitoringNotifications}
-        onSelectNotificationAction={handleSelectNotificationAction}
-        isOnline={isOnline}
-        pendingOfflineCount={pendingOfflineCount}
-        onOpenOfflineSync={() => setShowOfflineModal(true)}
-        isFlexibleMode={isEffectiveFlexibleMode}
-        onToggleFlexibleMode={() => toggleFlexibleMode()}
-      />
+          userProfile={currentUser}
+          editingCaseId={editingCaseId}
+          onNewInputClick={handleStartNewPatientInput}
+          isAdminMode={isAdminMode}
+          dueCount={dueNotificationCount}
+          newPatientCount={newPatientNotificationCount}
+          onLogout={handleLogout}
+          onOpenLogin={() => setShowLoginModal(true)}
+        />
+      </div>
 
       {/* Global Sync Error Banner if Sheet is unshared */}
       <GvizSyncErrorBanner
@@ -2345,28 +2370,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      {/* Navigation Tabs: Beranda vs Daftar Pasien Dipantau vs Form Input vs Setting Login */}
-      <NavigationTabs
-        activeTab={activeTab}
-        setActiveTab={handleSwitchTab}
-        activePatientCount={
-          patientsList.filter((p) =>
-            !currentUser || currentUser.isKoordinator
-              ? p.statusPemantauan === "Dalam Pemantauan (Aktif)"
-              : p.kelurahan.toLowerCase() === currentUser.kelurahan.toLowerCase() &&
-                p.statusPemantauan === "Dalam Pemantauan (Aktif)"
-          ).length
-        }
-        userProfile={currentUser}
-        editingCaseId={editingCaseId}
-        onNewInputClick={handleStartNewPatientInput}
-        isAdminMode={isAdminMode}
-        dueCount={dueNotificationCount}
-        newPatientCount={newPatientNotificationCount}
-        onLogout={handleLogout}
-        onOpenLogin={() => setShowLoginModal(true)}
-      />
 
       {/* Success Notification Banner */}
       {submittedData && (
@@ -2453,7 +2456,7 @@ export default function App() {
           />
         </main>
       ) : activeTab === "monitoring" ? (
-        <main className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 py-5 sm:py-6 flex-1 print:hidden">
+        <main className="mx-auto w-full max-w-[1200px] px-3 sm:px-6 py-3 sm:py-6 flex-1 print:hidden">
           {!currentUser ? (
             <div className="max-w-md mx-auto my-8">
               <UserLoginView
@@ -2911,10 +2914,10 @@ export default function App() {
       />
 
       {/* Professional Footer with View Mode Switcher and GitHub Integration */}
-      <footer className="mt-auto border-t border-slate-200 bg-white pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:py-4 px-4 md:px-6 print:hidden w-full max-w-full overflow-hidden">
-        <div className="mx-auto max-w-[1200px] flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <div className="flex items-center gap-2.5 flex-wrap justify-center md:justify-start min-w-0 max-w-full">
-            <div id="app-footer-copyright" className="font-semibold text-slate-700 text-center md:text-left break-words leading-relaxed">
+      <footer className="mt-auto border-t border-slate-200 bg-white pt-3 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:py-4 px-3 sm:px-4 md:px-6 print:hidden w-full max-w-full overflow-hidden">
+        <div className="mx-auto max-w-[1200px] flex flex-col md:flex-row items-center justify-between gap-2 sm:gap-3 text-[11px] sm:text-xs text-slate-500 text-center md:text-left">
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap justify-center md:justify-start min-w-0 max-w-full">
+            <div id="app-footer-copyright" className="font-semibold text-slate-700 text-center md:text-left break-words leading-relaxed text-[11px] sm:text-xs">
               @2026_WidodoSuprianto A.Md.Kep FORM PE GHPR UPT PUSKESMAS SANANWETAN
             </div>
             {isAdminMode && (currentUser?.username?.toLowerCase() === "admin" || currentUser?.role === "admin") && (
@@ -2925,21 +2928,21 @@ export default function App() {
                   href="https://github.com/ahmaddodo/form-ghpr-sananwetan"
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition border border-slate-200 shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px] sm:text-xs transition border border-slate-200 shadow-2xs max-w-full"
                   title="Lihat Repositori Kode Sumber di GitHub"
                 >
-                  <Github size={13} className="text-slate-900" />
-                  <span>ahmaddodo/form-ghpr-sananwetan</span>
-                  <ExternalLink size={11} className="text-slate-400" />
+                  <Github size={13} className="text-slate-900 shrink-0" />
+                  <span className="truncate">ahmaddodo/form-ghpr-sananwetan</span>
+                  <ExternalLink size={11} className="text-slate-400 shrink-0" />
                 </a>
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap justify-center md:justify-end">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-center md:justify-end">
             {currentUser?.username?.toLowerCase() === "admin" ? (
               isAdminMode ? (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center flex-wrap justify-center gap-x-2 gap-y-0.5">
                   <span className="text-[11px] text-slate-400">
                     Tampilan: <strong className="text-slate-700">Mode Admin / Pengembang</strong>
                   </span>
@@ -2953,13 +2956,13 @@ export default function App() {
                       } catch (e) {}
                       setShowConfig(false);
                     }}
-                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 underline cursor-pointer"
+                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 underline cursor-pointer whitespace-nowrap"
                   >
                     Ganti ke Tampilan Formulir Publik
                   </button>
                 </div>
               ) : (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center flex-wrap justify-center gap-x-2 gap-y-0.5">
                   <span className="text-[11px] text-slate-400">
                     Tampilan: <strong className="text-slate-700">Formulir Publik (Admin)</strong>
                   </span>
@@ -2972,7 +2975,7 @@ export default function App() {
                         localStorage.setItem("ghpr_app_view_mode", "admin");
                       } catch (e) {}
                     }}
-                    className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
+                    className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 underline cursor-pointer whitespace-nowrap"
                   >
                     Beralih ke Tampilan Admin
                   </button>

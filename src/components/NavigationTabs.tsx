@@ -46,18 +46,20 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
   const [showLogoutModal, setShowLogoutModal] = useState<boolean>(false);
   const isAdmin = (userProfile?.username || "").toLowerCase() === "admin";
 
+  const hasFormTab = isAdmin || Boolean(editingCaseId);
+
   return (
     <div className="bg-white border-b border-slate-200 shadow-2xs print:hidden w-full max-w-full">
-      <div className="mx-auto w-full max-w-[1200px] px-4 md:px-6">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-3 w-full py-2">
+      <div className="mx-auto w-full max-w-[1200px] px-3 sm:px-4 md:px-6">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-3 w-full py-1 sm:py-2">
           {/* Main Navigation Tabs: Grid 3 kolom sama rata di HP, flex sebaris di desktop */}
-          <div className="ghpr-nav-tabs-grid md:flex md:items-center md:gap-2 md:w-auto md:shrink-0">
+          <div className={`ghpr-nav-tabs-grid ${hasFormTab ? "" : "ghpr-nav-cols-2"} md:flex md:items-center md:gap-2 md:w-auto md:shrink-0`}>
             {/* Tab 1: Beranda Infografis Publik */}
             <button
               id="nav-tab-home"
               type="button"
               onClick={() => setActiveTab("home")}
-              className={`ghpr-nav-tab-item relative flex md:flex-row items-center justify-start md:justify-center md:gap-2 md:px-4 md:py-2.5 md:min-h-0 md:w-auto md:h-auto rounded-[12px] md:rounded-xl text-[12px] md:text-sm transition-all cursor-pointer md:whitespace-nowrap md:shrink-0 ${
+              className={`ghpr-nav-tab-item relative flex md:flex-row items-center justify-center md:gap-2 md:px-4 md:py-2.5 md:min-h-0 md:w-auto md:h-auto rounded-[10px] sm:rounded-[12px] md:rounded-xl text-[12px] md:text-sm transition-all cursor-pointer md:whitespace-nowrap md:shrink-0 ${
                 activeTab === "home"
                   ? "bg-blue-600 text-white font-semibold md:font-bold shadow-sm ring-2 ring-blue-500/20"
                   : "bg-slate-100 text-slate-800 md:text-slate-700 font-medium md:font-bold hover:bg-slate-200"
@@ -68,12 +70,12 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
             </button>
 
             {/* Tab 2: Formulir PE GHPR: HANYA TAMPIL UNTUK USERNAME ADMIN ATAU EDIT KASUS */}
-            {(isAdmin || editingCaseId) && (
+            {hasFormTab && (
               <button
                 id="nav-tab-form"
                 type="button"
                 onClick={() => setActiveTab("form")}
-                className={`ghpr-nav-tab-item relative flex md:flex-row items-center justify-start md:justify-center md:gap-2 md:px-4 md:py-2.5 md:min-h-0 md:w-auto md:h-auto rounded-[12px] md:rounded-xl text-[12px] md:text-sm transition-all cursor-pointer md:whitespace-nowrap md:shrink-0 ${
+                className={`ghpr-nav-tab-item relative flex md:flex-row items-center justify-center md:gap-2 md:px-4 md:py-2.5 md:min-h-0 md:w-auto md:h-auto rounded-[10px] sm:rounded-[12px] md:rounded-xl text-[12px] md:text-sm transition-all cursor-pointer md:whitespace-nowrap md:shrink-0 ${
                   activeTab === "form"
                     ? "bg-blue-600 text-white font-semibold md:font-bold shadow-sm ring-2 ring-blue-500/20"
                     : "bg-slate-100 text-slate-800 md:text-slate-700 font-medium md:font-bold hover:bg-slate-200"
@@ -87,7 +89,7 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
                   {editingCaseId ? "Edit Form Kasus" : "Formulir PE GHPR"}
                 </span>
                 {editingCaseId && (
-                  <span className="absolute top-1 right-1 md:static bg-amber-400 text-slate-900 text-[9px] md:text-[10px] font-extrabold px-1 md:px-1.5 py-0.5 rounded md:ml-1 animate-pulse">
+                  <span className="absolute -top-1 -right-1 sm:top-1 sm:right-1 md:static bg-amber-400 text-slate-900 text-[9px] md:text-[10px] font-extrabold px-1 md:px-1.5 py-0.5 rounded md:ml-1 animate-pulse leading-none">
                     Edit
                   </span>
                 )}
@@ -105,7 +107,7 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
                   setActiveTab("monitoring");
                 }
               }}
-              className={`ghpr-nav-tab-item relative flex md:flex-row items-center justify-start md:justify-center md:gap-2 md:px-4 md:py-2.5 md:min-h-0 md:w-auto md:h-auto rounded-[12px] md:rounded-xl text-[12px] md:text-sm transition-all cursor-pointer md:whitespace-nowrap md:shrink-0 ${
+              className={`ghpr-nav-tab-item relative flex md:flex-row items-center justify-center md:gap-2 md:px-4 md:py-2.5 md:min-h-0 md:w-auto md:h-auto rounded-[10px] sm:rounded-[12px] md:rounded-xl text-[12px] md:text-sm transition-all cursor-pointer md:whitespace-nowrap md:shrink-0 ${
                 activeTab === "monitoring"
                   ? "bg-blue-600 text-white font-semibold md:font-bold shadow-sm ring-2 ring-blue-500/20"
                   : "bg-slate-100 text-slate-800 md:text-slate-700 font-medium md:font-bold hover:bg-slate-200"
@@ -116,7 +118,7 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
               <span className="hidden md:inline">Daftar Pasien Dipantau</span>
               {userProfile && dueCount > 0 && (
                 <span
-                  className={`absolute top-1.5 right-1.5 md:static text-[9px] md:text-[10px] font-black px-1.5 md:px-2 py-0.2 md:py-0.5 rounded-full transition leading-tight pointer-events-none inline-flex items-center gap-0.5 ${
+                  className={`absolute -top-1 -right-1 sm:top-1.5 sm:right-1.5 md:static text-[9px] md:text-[10px] font-black min-w-[16px] h-[16px] md:min-w-0 md:h-auto px-1 md:px-2 md:py-0.5 rounded-full transition leading-none pointer-events-none inline-flex items-center justify-center gap-0.5 ring-2 ring-white md:ring-0 ${
                     activeTab === "monitoring"
                       ? "bg-amber-400 text-amber-950 shadow-2xs"
                       : "bg-amber-500 text-white"

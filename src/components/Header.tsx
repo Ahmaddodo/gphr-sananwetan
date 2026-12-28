@@ -22,7 +22,9 @@ import {
   Download,
   Smartphone,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  MoreVertical,
+  X
 } from "lucide-react";
 import { ConnectedSheetConfig, getSavedSheetConfig, saveSheetConfig } from "../lib/googleSheets";
 import { GoogleSheetsManager } from "./GoogleSheetsManager";
@@ -96,7 +98,20 @@ export const Header: React.FC<HeaderProps & {
   const [sheetConfig, setSheetConfig] = useState<ConnectedSheetConfig | null>(() => getSavedSheetConfig());
   const [activeDrawerTab, setActiveDrawerTab] = useState<"accounts" | "sheets" | "github">("accounts");
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const mobileMenuRef = React.useRef<HTMLDivElement | null>(null);
   const isConnected = (webAppUrl && webAppUrl.trim() !== "") || !!sheetConfig;
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) {
+        setIsMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isMobileMenuOpen]);
   const [swActive, setSwActive] = useState<boolean>(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
     return Boolean(navigator.serviceWorker.controller);
@@ -221,7 +236,7 @@ export const Header: React.FC<HeaderProps & {
   };
 
   return (
-    <header className="relative md:sticky md:top-0 z-30 w-full max-w-full bg-white border-b border-slate-200 shadow-sm print:hidden">
+    <header className="relative md:sticky md:top-0 z-30 w-full max-w-full bg-white border-b border-slate-200 sm:shadow-sm print:hidden">
       {/* Active Edit Mode Banner */}
       {editingCaseId && (
         <div className="bg-amber-600 text-white px-4 md:px-6 py-1.5 md:py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 border-b border-amber-700 shadow-xs">
@@ -371,11 +386,11 @@ export const Header: React.FC<HeaderProps & {
         </div>
       )}
 
-      <div className="mx-auto w-full max-w-[1200px] px-4 md:px-6 py-2.5 md:py-3">
+      <div className="mx-auto w-full max-w-[1200px] px-3 sm:px-4 md:px-6 py-1.5 sm:py-2.5 md:py-3">
         {/* Baris 1 (Mobile & Desktop): Logo + Judul di kiri, Ikon Aksi di kanan */}
         <div className="flex items-center justify-between gap-2 md:gap-3 w-full min-w-0">
           <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1">
-            <div className="h-9 w-9 max-h-[36px] max-w-[36px] sm:h-10 sm:w-10 sm:max-h-[40px] sm:max-w-[40px] md:h-11 md:w-11 md:max-h-none md:max-w-none rounded-full overflow-hidden border-2 border-slate-200 bg-white flex items-center justify-center shadow-xs shrink-0 p-0.5 transition-transform hover:scale-105">
+            <div className="h-8 w-8 max-h-[32px] max-w-[32px] sm:h-10 sm:w-10 sm:max-h-[40px] sm:max-w-[40px] md:h-11 md:w-11 md:max-h-none md:max-w-none rounded-full overflow-hidden border-2 border-slate-200 bg-white flex items-center justify-center shadow-xs shrink-0 p-0.5 transition-transform hover:scale-105">
               <img
                 src={PUSKESMAS_LOGO_URL}
                 alt="Logo UPT Puskesmas Sananwetan Kota Blitar"
@@ -385,10 +400,10 @@ export const Header: React.FC<HeaderProps & {
             </div>
             <div className="leading-tight min-w-0 flex flex-col justify-center">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-[13px] sm:text-sm md:text-base lg:text-lg font-black text-slate-900 tracking-tight uppercase truncate whitespace-nowrap">
-                  <span className="text-blue-700 font-black mr-1">PE GHPR</span>
+                <h1 className="text-[15px] sm:text-sm md:text-base lg:text-lg font-black text-slate-900 tracking-tight uppercase truncate whitespace-nowrap">
+                  <span className="text-blue-700 font-black sm:mr-1">PE GHPR</span>
                   <span className="hidden md:inline">UPT PUSKESMAS </span>
-                  <span>SANANWETAN</span>
+                  <span className="hidden sm:inline">SANANWETAN</span>
                 </h1>
                 {lastSavedTime && (
                   <span
@@ -403,15 +418,15 @@ export const Header: React.FC<HeaderProps & {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 md:gap-2 shrink-0 overflow-visible">
-            {/* Status Koneksi Online / Antrean Offline */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 overflow-visible">
+            {/* Status Koneksi Online / Antrean Offline (di HP dipindah ke menu titik tiga kecuali offline/ada antrean) */}
             {onOpenOfflineSync && (
               <button
                 id="btn-header-network-status"
                 type="button"
                 onClick={onOpenOfflineSync}
                 className={`${
-                  isOnline && pendingOfflineCount === 0 ? "hidden md:inline-flex" : "inline-flex"
+                  isOnline && pendingOfflineCount === 0 ? "hidden md:inline-flex" : "hidden sm:inline-flex"
                 } ghpr-header-icon-btn md:w-auto md:h-auto md:min-w-0 md:min-h-0 md:px-2.5 md:py-1.5 items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition shadow-2xs cursor-pointer shrink-0 relative ${
                 !isOnline
                   ? "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100"
@@ -477,9 +492,177 @@ export const Header: React.FC<HeaderProps & {
             onRefreshNotifications={onRefreshNotifications}
           />
 
-          {/* Status User Logged In & Tombol Log Out (Tampil saat petugas sedang login) */}
+          {/* Menu Titik Tiga Khusus HP (<640px): Avatar, Pengaturan, Status, Install, Keluar */}
+          <div className="relative sm:hidden shrink-0" ref={mobileMenuRef}>
+            <button
+              id="btn-header-mobile-menu"
+              type="button"
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              className={`ghpr-header-icon-btn rounded-xl border transition cursor-pointer flex items-center justify-center shrink-0 relative ${
+                isMobileMenuOpen
+                  ? "bg-blue-50 border-blue-300 text-blue-700"
+                  : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+              }`}
+              aria-label="Menu akun dan pengaturan"
+              aria-expanded={isMobileMenuOpen}
+            >
+              {isMobileMenuOpen ? <X size={18} /> : <MoreVertical size={18} />}
+              {(!isOnline || pendingOfflineCount > 0) && !isMobileMenuOpen && (
+                <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white" />
+              )}
+            </button>
+
+            {isMobileMenuOpen && (
+              <div
+                id="popover-header-mobile-menu"
+                className="absolute right-0 top-full mt-2 w-64 rounded-2xl border border-slate-200 bg-white shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+              >
+                {currentUser ? (
+                  <div className="px-3.5 py-3 bg-slate-50 border-b border-slate-200 flex items-center gap-2.5">
+                    <div className="h-9 w-9 rounded-xl bg-blue-600 text-white flex items-center justify-center text-sm font-black shrink-0">
+                      {currentUser.nama.charAt(0)}
+                    </div>
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <div className="text-[13px] font-bold text-slate-900 truncate">
+                        {currentUser.nama}
+                      </div>
+                      <div className="text-[11px] font-semibold text-blue-700 truncate mt-0.5">
+                        {currentUser.username.toLowerCase() === "admin" || currentUser.isKoordinator || currentUser.kelurahan === "Semua"
+                          ? "Admin • Semua Wilayah"
+                          : `PJ Wilayah Kel. ${currentUser.kelurahan}`}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 text-[12px] font-semibold text-slate-600">
+                    Mode Publik (Belum Login)
+                  </div>
+                )}
+
+                <div className="py-1.5 divide-y divide-slate-100">
+                  <div className="px-1.5 space-y-0.5 pb-1.5">
+                    {currentUser && (currentUser.username.toLowerCase() === "admin" || currentUser.role === "admin") && onOpenLogin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMobileMenuOpen(false);
+                          onOpenLogin();
+                        }}
+                        className="w-full px-3 py-2.5 min-h-[42px] rounded-xl text-left text-[13px] font-semibold text-slate-800 hover:bg-slate-100 flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <UserCheck size={16} className="text-blue-600 shrink-0" />
+                        <span>Ganti Profil Petugas</span>
+                      </button>
+                    )}
+
+                    {currentUser?.username?.toLowerCase() === "admin" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMobileMenuOpen(false);
+                          toggleAdminMode();
+                        }}
+                        className="w-full px-3 py-2.5 min-h-[42px] rounded-xl text-left text-[13px] font-semibold text-indigo-800 hover:bg-indigo-50 flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <ShieldCheck size={16} className="text-indigo-600 shrink-0" />
+                        <span>{isAdminMode ? "Tutup Mode Admin" : "Tampilan Admin / Pengaturan"}</span>
+                      </button>
+                    )}
+
+                    {isAdminMode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMobileMenuOpen(false);
+                          handleOpenAccountSettings();
+                        }}
+                        className="w-full px-3 py-2.5 min-h-[42px] rounded-xl text-left text-[13px] font-semibold text-slate-800 hover:bg-slate-100 flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <Settings2 size={16} className="text-slate-600 shrink-0" />
+                        <span>Pengaturan Sistem</span>
+                      </button>
+                    )}
+
+                    {onOpenOfflineSync && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMobileMenuOpen(false);
+                          onOpenOfflineSync();
+                        }}
+                        className="w-full px-3 py-2.5 min-h-[42px] rounded-xl text-left text-[13px] font-semibold text-slate-800 hover:bg-slate-100 flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          {isOnline ? (
+                            <Wifi size={16} className="text-emerald-600 shrink-0" />
+                          ) : (
+                            <WifiOff size={16} className="text-amber-600 shrink-0" />
+                          )}
+                          <span className="truncate">
+                            {isOnline ? "Status Online / Antrean" : "Mode Offline (Antrean)"}
+                          </span>
+                        </span>
+                        {pendingOfflineCount > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-black shrink-0">
+                            {pendingOfflineCount}
+                          </span>
+                        )}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileMenuOpen(false);
+                        if (typeof window !== "undefined" && window.triggerPWAInstallPrompt) {
+                          window.triggerPWAInstallPrompt();
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 min-h-[42px] rounded-xl text-left text-[13px] font-semibold text-sky-800 hover:bg-sky-50 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Download size={16} className="text-sky-600 shrink-0" />
+                      <span>Install Aplikasi</span>
+                    </button>
+                  </div>
+
+                  <div className="px-1.5 pt-1.5">
+                    {currentUser && onLogout ? (
+                      <button
+                        id="btn-header-logout-mobile"
+                        type="button"
+                        onClick={() => {
+                          setIsMobileMenuOpen(false);
+                          onLogout();
+                        }}
+                        className="w-full px-3 py-2.5 min-h-[42px] rounded-xl text-left text-[13px] font-bold text-rose-700 hover:bg-rose-50 flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <LogOut size={16} className="text-rose-600 shrink-0" />
+                        <span>Keluar (Log Out)</span>
+                      </button>
+                    ) : (
+                      onOpenLogin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMobileMenuOpen(false);
+                            onOpenLogin();
+                          }}
+                          className="w-full px-3 py-2.5 min-h-[42px] rounded-xl text-left text-[13px] font-bold text-blue-700 hover:bg-blue-50 flex items-center gap-2.5 cursor-pointer"
+                        >
+                          <LogIn size={16} className="text-blue-600 shrink-0" />
+                          <span>Masuk Petugas</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Status User Logged In & Tombol Log Out (Desktop/Tablet >= 640px tidak berubah) */}
           {currentUser ? (
-            <div className="flex items-center gap-2 md:gap-1.5 md:bg-slate-50 md:border md:border-slate-200 md:hover:border-slate-300 md:rounded-xl md:p-1 lg:pr-2 transition md:shadow-2xs shrink-0">
+            <div className="hidden sm:flex items-center gap-2 md:gap-1.5 md:bg-slate-50 md:border md:border-slate-200 md:hover:border-slate-300 md:rounded-xl md:p-1 lg:pr-2 transition md:shadow-2xs shrink-0">
               <button
                 type="button"
                 onClick={currentUser.username.toLowerCase() === "admin" || currentUser.role === "admin" ? onOpenLogin : undefined}
@@ -588,9 +771,9 @@ export const Header: React.FC<HeaderProps & {
         </div>
         </div>
 
-        {/* Baris 2 Khusus HP: Tombol Tampilan Admin lebar penuh, tinggi 44px */}
+        {/* Baris 2 Tablet Kecil (640px-767px): di HP <640px dipindah ke menu titik tiga */}
         {!isAdminMode && currentUser?.username?.toLowerCase() === "admin" && (
-          <div className="md:hidden mt-2.5 w-full">
+          <div className="hidden sm:block md:hidden mt-2.5 w-full">
             <button
               id="btn-switch-to-admin-mode-mobile"
               type="button"

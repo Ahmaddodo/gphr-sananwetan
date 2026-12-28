@@ -125,23 +125,23 @@ export const FillingGuideExampleSection: React.FC<FillingGuideExampleSectionProp
         onClick={() => setIsOpen((prev) => !prev)}
         className={
           compactOnMobile && !isOpen
-            ? "w-full px-4 py-3 sm:px-7 sm:py-5 bg-white sm:bg-linear-to-r sm:from-blue-900 sm:via-blue-800 sm:to-indigo-900 text-blue-900 sm:text-white flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-blue-50/70 sm:hover:brightness-105 transition min-h-[48px]"
+            ? "w-full px-3 py-2.5 sm:px-7 sm:py-5 bg-white sm:bg-linear-to-r sm:from-blue-900 sm:via-blue-800 sm:to-indigo-900 text-blue-900 sm:text-white flex items-center justify-between gap-2.5 sm:gap-3 text-left cursor-pointer hover:bg-blue-50/70 sm:hover:brightness-105 transition min-h-[44px]"
             : "w-full px-5 sm:px-7 py-4 sm:py-5 bg-linear-to-r from-blue-900 via-blue-800 to-indigo-900 text-white flex items-center justify-between gap-3 text-left cursor-pointer hover:brightness-105 transition"
         }
         aria-expanded={isOpen}
       >
         {compactOnMobile && !isOpen ? (
           <>
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-              <div className="h-8 w-8 sm:h-11 sm:w-11 rounded-xl sm:rounded-2xl bg-blue-50 sm:bg-white/15 border border-blue-200 sm:border-white/20 flex items-center justify-center shrink-0">
-                <BookOpen size={17} className="text-blue-700 sm:text-amber-300" />
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <div className="h-7 w-7 sm:h-11 sm:w-11 rounded-lg sm:rounded-2xl bg-blue-50 sm:bg-white/15 border border-blue-200 sm:border-white/20 flex items-center justify-center shrink-0">
+                <BookOpen size={15} className="text-blue-700 sm:text-amber-300" />
               </div>
               <div className="min-w-0">
                 <span className="hidden sm:block text-[11px] font-bold uppercase tracking-wider text-blue-200">
                   Panduan Pengisian PE GHPR Sananwetan
                 </span>
-                <span className="sm:hidden text-[13px] font-bold text-blue-900 leading-tight block">
-                  Lihat Panduan & Contoh
+                <span className="sm:hidden text-[12.5px] font-bold text-blue-900 leading-tight block truncate whitespace-nowrap">
+                  Panduan & Contoh Pengisian
                 </span>
                 <h2 className="hidden sm:block text-xl font-black text-white leading-tight">
                   Contoh Pengisian Lengkap
@@ -149,10 +149,10 @@ export const FillingGuideExampleSection: React.FC<FillingGuideExampleSectionProp
               </div>
             </div>
 
-            <span className="inline-flex items-center gap-1 rounded-xl bg-blue-50 sm:bg-white/15 border border-blue-200 sm:border-white/20 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-blue-800 sm:text-white shrink-0 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 rounded-lg sm:rounded-xl bg-blue-50 sm:bg-white/15 border border-blue-200 sm:border-white/20 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-blue-800 sm:text-white shrink-0 whitespace-nowrap">
               <span className="hidden sm:inline">Lihat Contoh</span>
               <span className="sm:hidden">Buka</span>
-              <ChevronDown size={15} />
+              <ChevronDown size={14} />
             </span>
           </>
         ) : (

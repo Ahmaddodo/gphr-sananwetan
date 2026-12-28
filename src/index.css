@@ -202,6 +202,56 @@
   }
 }
 
+/* =====================================================================
+ * RESPONSIVE MOBILE COMPACT (max-width: 640px) — Header + Nav <= 104px
+ * ===================================================================== */
+@media screen and (max-width: 640px) {
+  .ghpr-nav-tabs-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .ghpr-nav-tabs-grid.ghpr-nav-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ghpr-nav-tab-item {
+    min-height: 40px;
+    height: 40px;
+    padding: 0 6px;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    overflow: visible;
+    white-space: nowrap;
+  }
+
+  .ghpr-nav-tab-item svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+
+  .ghpr-nav-tab-label {
+    font-size: 12px;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Soft right-edge fade hint on horizontal scrollable chip rails */
+  .ghpr-chip-rail {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent 100%);
+  }
+}
+
 /* Animasi halus buka/tutup accordion (260ms <= 300ms), field tetap ter-mount di DOM */
 .ghpr-accordion-content {
   display: grid;
